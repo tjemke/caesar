@@ -7,3 +7,10 @@ vscode-ext/node_modules/
 vscode-ext/out/
 vscode-ext/dist/
 node_modules/
+
+# outputs of the scripts in bench/
+double_[0-9]*.heyvl
+fib_[0-9]*.heyvl
+flipdouble_[0-9]*.heyvl
+codouble_[0-9]*.heyvl
+coflipdouble_[0-9]*.heyvl
