@@ -1,8 +1,11 @@
+use std::{collections::HashMap, convert::Infallible};
+
 use indexmap::IndexSet;
+use ref_cast::RefCast;
 
 use super::{
-    visit::{walk_expr, VisitorMut},
-    Direction, Expr, ExprKind, Ident, Stmt, StmtKind,
+    visit::{walk_expr, walk_expr_ref, Visitor, VisitorMut},
+    Direction, Expr, ExprData, ExprKind, Ident, RefEqShared, Shared, Stmt, StmtKind,
 };
 
 /// Collect variables used, modified, or declared in expressions and statements.
@@ -15,6 +18,13 @@ pub struct VariableCollector {
     pub modified_variables: IndexSet<Ident>,
     /// Free variables used in expressions.
     pub used_variables: IndexSet<Ident>,
+    /// Free variables of shared sub-expressions, in encounter order.
+    ///
+    /// Shared sub-expressions can occur many times, e.g. in verification
+    /// conditions after unfolding, where the expanded expression can be
+    /// exponentially larger than the shared one. The free variables of an
+    /// expression do not depend on its context, so they are computed once.
+    shared_free_vars: HashMap<RefEqShared<ExprData>, IndexSet<Ident>>,
 }
 
 impl VariableCollector {
@@ -83,50 +93,7 @@ impl VariableCollector {
 
     /// Add free variables from `expr`.
     pub fn add_expr(&mut self, expr: &Expr) {
-        match &expr.kind {
-            ExprKind::Var(ident) => {
-                self.used_variables.insert(*ident);
-            }
-            ExprKind::Call(_, args) => {
-                for arg in args {
-                    self.add_expr(arg);
-                }
-            }
-            ExprKind::Ite(cond, first, second) => {
-                self.add_expr(cond);
-                self.add_expr(first);
-                self.add_expr(second);
-            }
-            ExprKind::Binary(_, lhs, rhs) => {
-                self.add_expr(lhs);
-                self.add_expr(rhs);
-            }
-            ExprKind::Unary(_, expr) | ExprKind::Cast(expr) => self.add_expr(expr),
-            ExprKind::Quant(_, bound, _, expr) => {
-                // Keep any variables that already occurred free outside this quantifier.
-                let bound_and_not_free: Vec<Ident> = bound
-                    .iter()
-                    .map(|v| v.name())
-                    .filter(|v| !self.used_variables.contains(v))
-                    .collect();
-
-                // Ignore quantifier annotations when collecting free variables.
-                self.add_expr(expr);
-
-                for var in bound_and_not_free {
-                    self.used_variables.shift_remove(&var);
-                }
-            }
-            ExprKind::Subst(ident, value, expr) => {
-                self.add_expr(value);
-                let already_free = self.used_variables.contains(ident);
-                self.add_expr(expr);
-                if !already_free {
-                    self.used_variables.shift_remove(ident);
-                }
-            }
-            ExprKind::Lit(_) => {}
-        }
+        let Ok(()) = self.visit_expr(expr);
     }
 
     /// Iterate over modified variables not declared locally.
@@ -151,6 +118,66 @@ impl VariableCollector {
         for stmt in stmts {
             self.add_stmt(stmt);
         }
+    }
+}
+
+impl Visitor for VariableCollector {
+    type Err = Infallible;
+
+    fn visit_expr(&mut self, expr: &Expr) -> Result<(), Self::Err> {
+        if Shared::ref_count(expr) == 1 {
+            return self.visit_expr_unshared(expr);
+        }
+        let key = RefEqShared::ref_cast(expr);
+        if !self.shared_free_vars.contains_key(key) {
+            let outer = std::mem::take(&mut self.used_variables);
+            self.visit_expr_unshared(expr)?;
+            let free_vars = std::mem::replace(&mut self.used_variables, outer);
+            self.shared_free_vars
+                .insert(RefEqShared::new(expr.clone()), free_vars);
+        }
+        // Adding the free variables in order is the same as visiting `expr`
+        // again: variables that are already present keep their position.
+        self.used_variables
+            .extend(self.shared_free_vars[key].iter().copied());
+        Ok(())
+    }
+}
+
+impl VariableCollector {
+    /// Collect the free variables of `expr` without looking `expr` itself up
+    /// in [`Self::shared_free_vars`].
+    fn visit_expr_unshared(&mut self, expr: &Expr) -> Result<(), Infallible> {
+        match &expr.kind {
+            ExprKind::Var(ident) => {
+                self.used_variables.insert(*ident);
+            }
+            ExprKind::Quant(_, bound, _, expr) => {
+                // Keep any variables that already occurred free outside this quantifier.
+                let bound_and_not_free: Vec<Ident> = bound
+                    .iter()
+                    .map(|v| v.name())
+                    .filter(|v| !self.used_variables.contains(v))
+                    .collect();
+
+                // Ignore quantifier annotations when collecting free variables.
+                self.visit_expr(expr)?;
+
+                for var in bound_and_not_free {
+                    self.used_variables.shift_remove(&var);
+                }
+            }
+            ExprKind::Subst(ident, value, expr) => {
+                self.visit_expr(value)?;
+                let already_free = self.used_variables.contains(ident);
+                self.visit_expr(expr)?;
+                if !already_free {
+                    self.used_variables.shift_remove(ident);
+                }
+            }
+            _ => walk_expr_ref(self, expr)?,
+        }
+        Ok(())
     }
 }
 
@@ -211,6 +238,25 @@ mod test {
     };
 
     use super::VariableCollector;
+    use crate::ast::{
+        visit::{walk_expr, VisitorMut},
+        Expr, Shared,
+    };
+
+    /// Copies every shared node, so that the result is a tree.
+    fn unshare(expr: &Expr) -> Expr {
+        // A `VisitorMut` that does nothing un-shares every node it visits.
+        struct Unshare;
+        impl VisitorMut for Unshare {
+            type Err = ();
+            fn visit_expr(&mut self, e: &mut Expr) -> Result<(), ()> {
+                walk_expr(self, e)
+            }
+        }
+        let mut res = Shared::new((**expr).clone());
+        Unshare.visit_expr(&mut res).unwrap();
+        res
+    }
 
     #[test]
     fn test_free_bindings() {
@@ -287,5 +333,58 @@ mod test {
         let collector = VariableCollector::from_stmt(&program);
         assert_eq!(collector.free_modified().collect::<Vec<_>>(), vec![x, y]);
         assert_eq!(collector.free_read_only().collect::<Vec<_>>(), vec![b, a]);
+    }
+
+    /// Shared sub-expressions give the same variables, in the same order, as
+    /// the expression without sharing. This includes a shared sub-expression
+    /// that first occurs below a binder of one of its variables.
+    #[test]
+    fn test_shared_same_as_unshared() {
+        let builder = ExprBuilder::new(Span::dummy_span());
+        let [x, y, z] = ["x", "y", "z"].map(|name| Ident::with_dummy_span(Symbol::intern(name)));
+        let var = |ident| builder.var_ty(ident, TyKind::Bool);
+        let and = |lhs, rhs| builder.binary(BinOpKind::And, None, lhs, rhs);
+
+        let shared = and(var(z), var(x));
+        let exprs = [
+            and(
+                builder.quant(QuantOpKind::Exists, [x], shared.clone()),
+                shared.clone(),
+            ),
+            and(builder.subst(shared.clone(), [(x, var(y))]), shared.clone()),
+            and(
+                shared.clone(),
+                builder.quant(QuantOpKind::Exists, [z], shared.clone()),
+            ),
+            builder.subst(and(shared.clone(), var(y)), [(z, shared.clone())]),
+        ];
+        for expr in exprs {
+            let tree = unshare(&expr);
+            assert!(Shared::ref_count(&shared) > 1);
+            let expected = VariableCollector::from_expr(&tree).used_variables;
+            let actual = VariableCollector::from_expr(&expr).used_variables;
+            assert_eq!(
+                actual.into_iter().collect::<Vec<_>>(),
+                expected.into_iter().collect::<Vec<_>>(),
+                "{expr}"
+            );
+        }
+    }
+
+    /// A chain of shared expressions that would expand to 2^64 nodes.
+    #[test]
+    fn test_shared_chain() {
+        let builder = ExprBuilder::new(Span::dummy_span());
+        let [x, y] = ["x", "y"].map(|name| Ident::with_dummy_span(Symbol::intern(name)));
+        let add = |lhs, rhs| builder.binary(BinOpKind::Add, Some(TyKind::UInt), lhs, rhs);
+        let (mut a, mut b) = (
+            builder.var_ty(x, TyKind::UInt),
+            builder.var_ty(y, TyKind::UInt),
+        );
+        for _ in 0..64 {
+            (a, b) = (add(a.clone(), b.clone()), add(a, b));
+        }
+        let actual = VariableCollector::from_expr(&a).used_variables;
+        assert_eq!(actual.into_iter().collect::<Vec<_>>(), vec![x, y]);
     }
 }
