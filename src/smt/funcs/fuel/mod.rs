@@ -220,7 +220,7 @@ fn fuel_computation_axiom<'ctx, 'smt, E: FuelEncoder<'ctx>>(
 
     let mut literal_exprs = LiteralExprCollector::new(translate.ctx)
         .add_literal_vars(param_vars)
-        .collect_literals(func.body.borrow_mut().as_mut().unwrap());
+        .collect_literals(func.body.borrow().as_ref().unwrap());
 
     // The result of the computation axiom should itself never be considered literal in practice.
     // Otherwise, some computation examples hang.
