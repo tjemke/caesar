@@ -12,7 +12,7 @@ use tracing::instrument;
 use crate::{
     ast::{
         util::VariableCollector,
-        visit::{walk_expr, VisitorMut},
+        visit::{walk_expr, SharedRewriteCache, VisitorMut},
         Expr, ExprBuilder, ExprKind, Ident, QuantVar, Span, SpanVariant, VarKind,
     },
     resource_limits::{LimitError, LimitsRef},
@@ -34,6 +34,9 @@ pub struct Subst<'a> {
     cur: SubstFrame,
     stack: Vec<SubstFrame>,
     pub limits_ref: LimitsRef,
+    /// Results of [`VisitorMut::visit_expr`] on shared expressions, valid
+    /// while no substitution is active (see [`Self::visit_expr`]).
+    cache: SharedRewriteCache,
 }
 
 impl<'a> Subst<'a> {
@@ -44,6 +47,7 @@ impl<'a> Subst<'a> {
             cur: SubstFrame::default(),
             stack: Vec::new(),
             limits_ref: limits_ref.clone(),
+            cache: SharedRewriteCache::default(),
         }
     }
 
@@ -109,6 +113,23 @@ impl<'a> VisitorMut for Subst<'a> {
     fn visit_expr(&mut self, e: &mut Expr) -> Result<(), Self::Err> {
         self.limits_ref.check_limits()?;
 
+        // Without active substitutions (and thus no variables that would need
+        // to be shadowed), the result only depends on `e`. This is always the
+        // case at the top level, e.g. after unfolding.
+        if self.cur.substs.is_empty() && self.cur.free_vars.is_empty() {
+            let Some(pending) = self.cache.start(e) else {
+                return Ok(());
+            };
+            self.visit_expr_uncached(e)?;
+            self.cache.finish(pending, e);
+            return Ok(());
+        }
+        self.visit_expr_uncached(e)
+    }
+}
+
+impl Subst<'_> {
+    fn visit_expr_uncached(&mut self, e: &mut Expr) -> Result<(), LimitError> {
         let span = e.span;
         match &mut e.deref_mut().kind {
             ExprKind::Var(ident) => {
@@ -145,4 +166,46 @@ impl<'a> VisitorMut for Subst<'a> {
 pub fn apply_subst(tcx: &TyCtx, e: &mut Expr, limits_ref: &LimitsRef) -> Result<(), LimitError> {
     let mut subst = Subst::new(tcx, limits_ref);
     subst.visit_expr(e)
+}
+
+#[cfg(test)]
+mod test {
+    use crate::{
+        ast::{
+            visit::shared_test::{num_distinct_nodes, shared_chain},
+            BinOpKind, ExprBuilder, Span, TyKind,
+        },
+        resource_limits::LimitsRef,
+        tyctx::TyCtx,
+    };
+
+    use super::apply_subst;
+
+    /// Applying substitutions to a shared expression keeps it shared.
+    #[test]
+    fn test_apply_subst_keeps_sharing() {
+        let tcx = TyCtx::new(TyKind::EUReal);
+        let limits_ref = LimitsRef::new(None, None);
+        let (_, _, mut expr) = shared_chain(20);
+        let before = num_distinct_nodes(&expr);
+        apply_subst(&tcx, &mut expr, &limits_ref).unwrap();
+        assert!(num_distinct_nodes(&expr) <= 2 * before);
+    }
+
+    /// A shared expression is rewritten differently below and outside of a
+    /// substitution.
+    #[test]
+    fn test_apply_subst_shared_in_different_contexts() {
+        let tcx = TyCtx::new(TyKind::EUReal);
+        let limits_ref = LimitsRef::new(None, None);
+        let builder = ExprBuilder::new(Span::dummy_span());
+        let (x, y, shared) = shared_chain(1); // (x + y) + ((x + y) + 1)
+        let substituted = builder.subst(shared.clone(), [(x, builder.var_ty(y, TyKind::UInt))]);
+        let mut expr = builder.binary(BinOpKind::Add, Some(TyKind::UInt), shared, substituted);
+        apply_subst(&tcx, &mut expr, &limits_ref).unwrap();
+        assert_eq!(
+            expr.to_string(),
+            "(((x + y) + ((x + y) + 1)) + ((y + y) + ((y + y) + 1)))"
+        );
+    }
 }

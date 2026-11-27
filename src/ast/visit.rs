@@ -1,8 +1,11 @@
-use std::ops::DerefMut;
+use std::{collections::HashMap, ops::DerefMut};
+
+use ref_cast::RefCast;
 
 use super::{
-    AxiomDecl, Block, DeclKind, DeclRef, DomainDecl, DomainSpec, Expr, ExprKind, FuncDecl, Ident,
-    Param, ProcDecl, ProcSpec, QuantAnn, QuantVar, Stmt, StmtKind, TyKind, VarDecl,
+    AxiomDecl, Block, DeclKind, DeclRef, DomainDecl, DomainSpec, Expr, ExprData, ExprKind,
+    FuncDecl, Ident, Param, ProcDecl, ProcSpec, QuantAnn, QuantVar, RefEqShared, Shared, Stmt,
+    StmtKind, TyKind, VarDecl,
 };
 
 pub trait VisitorMut: Sized {
@@ -381,4 +384,93 @@ pub fn walk_quant_ann_ref<V: Visitor>(visitor: &mut V, ann: &QuantAnn) -> Result
         visitor.visit_exprs(trigger.terms())?;
     }
     Ok(())
+}
+
+/// Caches the results of a [`VisitorMut`] pass on shared expressions.
+///
+/// A [`VisitorMut`] copies every shared node it visits, once per occurrence,
+/// so a heavily shared expression turns into a tree. If the result of
+/// rewriting an expression only depends on the expression itself, a pass can
+/// instead rewrite each shared expression once and reuse the result for its
+/// other occurrences. The result is then shared in the same way as the input.
+///
+/// Keys are kept alive by the cache, so pointers cannot be reused.
+#[derive(Default)]
+pub struct SharedRewriteCache {
+    cache: HashMap<RefEqShared<ExprData>, Expr>,
+}
+
+impl SharedRewriteCache {
+    /// Start rewriting `e`. If the same shared expression was rewritten
+    /// before, replace `e` by the result and return `None`. Otherwise, return
+    /// a [`PendingRewrite`] to be passed to [`Self::finish`] with the result.
+    pub fn start(&self, e: &mut Expr) -> Option<PendingRewrite> {
+        // An expression that is not shared is only visited once.
+        if Shared::ref_count(e) == 1 {
+            return Some(PendingRewrite(None));
+        }
+        if let Some(res) = self.cache.get(RefEqShared::ref_cast(e)) {
+            *e = res.clone();
+            return None;
+        }
+        Some(PendingRewrite(Some(RefEqShared::new(e.clone()))))
+    }
+
+    /// Record `result` as the rewrite of the expression `pending` was
+    /// started with.
+    pub fn finish(&mut self, pending: PendingRewrite, result: &Expr) {
+        if let Some(key) = pending.0 {
+            self.cache.insert(key, result.clone());
+        }
+    }
+}
+
+/// A rewrite started with [`SharedRewriteCache::start`].
+#[must_use]
+pub struct PendingRewrite(Option<RefEqShared<ExprData>>);
+
+/// Test helpers for passes on shared expressions.
+#[cfg(test)]
+pub mod shared_test {
+    use std::collections::HashSet;
+
+    use crate::ast::{BinOpKind, Expr, ExprBuilder, ExprData, Ident, Span, Symbol, TyKind};
+
+    use super::{walk_expr_ref, Visitor};
+
+    /// The number of distinct nodes in `expr`, i.e. its size with sharing.
+    pub fn num_distinct_nodes(expr: &Expr) -> usize {
+        #[derive(Default)]
+        struct Counter(HashSet<*const ExprData>);
+        impl Visitor for Counter {
+            type Err = ();
+            fn visit_expr(&mut self, e: &Expr) -> Result<(), ()> {
+                if self.0.insert(&**e as *const ExprData) {
+                    walk_expr_ref(self, e)?;
+                }
+                Ok(())
+            }
+        }
+        let mut counter = Counter::default();
+        counter.visit_expr(expr).unwrap();
+        counter.0.len()
+    }
+
+    /// `UInt` variables `x` and `y`, and `n` steps of `(a, b) := (a + b, a + b + 1)`
+    /// starting from `(x, y)`. The result has `O(n)` distinct nodes, but
+    /// expands to `O(2^n)` nodes.
+    pub fn shared_chain(n: usize) -> (Ident, Ident, Expr) {
+        let builder = ExprBuilder::new(Span::dummy_span());
+        let [x, y] = ["x", "y"].map(|name| Ident::with_dummy_span(Symbol::intern(name)));
+        let add = |lhs, rhs| builder.binary(BinOpKind::Add, Some(TyKind::UInt), lhs, rhs);
+        let (mut a, mut b) = (
+            builder.var_ty(x, TyKind::UInt),
+            builder.var_ty(y, TyKind::UInt),
+        );
+        for _ in 0..n {
+            let sum = add(a, b);
+            (a, b) = (sum.clone(), add(sum, builder.uint(1)));
+        }
+        (x, y, add(a, b))
+    }
 }
