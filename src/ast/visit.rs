@@ -434,9 +434,24 @@ pub struct PendingRewrite(Option<RefEqShared<ExprData>>);
 pub mod shared_test {
     use std::collections::HashSet;
 
-    use crate::ast::{BinOpKind, Expr, ExprBuilder, ExprData, Ident, Span, Symbol, TyKind};
+    use crate::ast::{BinOpKind, Expr, ExprBuilder, ExprData, Ident, Shared, Span, Symbol, TyKind};
 
-    use super::{walk_expr_ref, Visitor};
+    use super::{walk_expr, walk_expr_ref, Visitor, VisitorMut};
+
+    /// Copies every shared node, so that the result is a tree.
+    pub fn unshare(expr: &Expr) -> Expr {
+        // A `VisitorMut` that does nothing un-shares every node it visits.
+        struct Unshare;
+        impl VisitorMut for Unshare {
+            type Err = ();
+            fn visit_expr(&mut self, e: &mut Expr) -> Result<(), ()> {
+                walk_expr(self, e)
+            }
+        }
+        let mut res = Shared::new((**expr).clone());
+        Unshare.visit_expr(&mut res).unwrap();
+        res
+    }
 
     /// The number of distinct nodes in `expr`, i.e. its size with sharing.
     pub fn num_distinct_nodes(expr: &Expr) -> usize {

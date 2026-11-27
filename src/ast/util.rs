@@ -238,25 +238,7 @@ mod test {
     };
 
     use super::VariableCollector;
-    use crate::ast::{
-        visit::{walk_expr, VisitorMut},
-        Expr, Shared,
-    };
-
-    /// Copies every shared node, so that the result is a tree.
-    fn unshare(expr: &Expr) -> Expr {
-        // A `VisitorMut` that does nothing un-shares every node it visits.
-        struct Unshare;
-        impl VisitorMut for Unshare {
-            type Err = ();
-            fn visit_expr(&mut self, e: &mut Expr) -> Result<(), ()> {
-                walk_expr(self, e)
-            }
-        }
-        let mut res = Shared::new((**expr).clone());
-        Unshare.visit_expr(&mut res).unwrap();
-        res
-    }
+    use crate::ast::{visit::shared_test::unshare, Shared};
 
     #[test]
     fn test_free_bindings() {
