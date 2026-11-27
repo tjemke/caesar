@@ -164,7 +164,7 @@ pub struct BoolVcProveTask {
 impl BoolVcProveTask {
     /// Removing parentheses before optimizations.
     pub fn remove_parens(&mut self) {
-        RemoveParens.visit_expr(&mut self.vc).unwrap();
+        RemoveParens::default().visit_expr(&mut self.vc).unwrap();
     }
 
     /// Apply the "boolify" optimization.

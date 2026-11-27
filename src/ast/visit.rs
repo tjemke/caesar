@@ -453,6 +453,25 @@ pub mod shared_test {
         res
     }
 
+    /// Whether `pred` holds for some node of `expr`, visiting each distinct
+    /// node once.
+    pub fn any_distinct_node(expr: &Expr, pred: impl Fn(&Expr) -> bool) -> bool {
+        struct Finder<F>(HashSet<*const ExprData>, F);
+        impl<F: Fn(&Expr) -> bool> Visitor for Finder<F> {
+            type Err = ();
+            fn visit_expr(&mut self, e: &Expr) -> Result<(), ()> {
+                if (self.1)(e) {
+                    return Err(());
+                }
+                if self.0.insert(&**e as *const ExprData) {
+                    walk_expr_ref(self, e)?;
+                }
+                Ok(())
+            }
+        }
+        Finder(HashSet::new(), pred).visit_expr(expr).is_err()
+    }
+
     /// The number of distinct nodes in `expr`, i.e. its size with sharing.
     pub fn num_distinct_nodes(expr: &Expr) -> usize {
         #[derive(Default)]
