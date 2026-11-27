@@ -5,7 +5,7 @@ use std::fmt;
 use hdrhistogram::Histogram;
 
 use crate::ast::{
-    visit::{walk_expr, walk_stmt, VisitorMut},
+    visit::{walk_expr_ref, walk_stmt, Visitor, VisitorMut},
     Expr, ExprKind, Stmt,
 };
 
@@ -47,9 +47,12 @@ impl fmt::Display for Stats {
     }
 }
 
-/// A very simple visitor to track statistics. Because I am lazy, it only
-/// implements VisitorMut, and therefore mutable references to everything, even
-/// though that's not needed for statistics collection.
+/// A very simple visitor to track statistics.
+///
+/// Expressions are visited with the read-only [`Visitor`], so collecting
+/// statistics does not un-share shared sub-expressions. Statements are not
+/// shared and are still visited via [`VisitorMut`]; its `visit_expr` hands the
+/// expression over to the read-only walk.
 #[derive(Default)]
 pub struct StatsVisitor {
     depth: u64,
@@ -65,6 +68,14 @@ impl VisitorMut for StatsVisitor {
     }
 
     fn visit_expr(&mut self, e: &mut Expr) -> Result<(), Self::Err> {
+        Visitor::visit_expr(self, e)
+    }
+}
+
+impl Visitor for StatsVisitor {
+    type Err = ();
+
+    fn visit_expr(&mut self, e: &Expr) -> Result<(), Self::Err> {
         self.depth += 1;
         self.stats.num_exprs += 1;
         match &e.kind {
@@ -76,7 +87,7 @@ impl VisitorMut for StatsVisitor {
             }
             _ => {}
         };
-        let res = walk_expr(self, e);
+        let res = walk_expr_ref(self, e);
         self.depth -= 1;
         res
     }

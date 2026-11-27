@@ -290,3 +290,95 @@ pub fn walk_stmt<V: VisitorMut>(visitor: &mut V, s: &mut Stmt) -> Result<(), V::
     }
     Ok(())
 }
+
+/// A read-only visitor over expressions.
+///
+/// Unlike [`VisitorMut`], this never takes a mutable reference to an
+/// [`Expr`]. Mutable access to a [`super::Shared`] expression clones the node
+/// if it is shared, so walking a heavily shared expression (such as a
+/// verification condition after unfolding) with a [`VisitorMut`] copies the
+/// whole expression into a tree, even if the visitor never writes.
+///
+/// Only expressions are covered: statements and declarations are not shared,
+/// so read-only visitors on them can keep using [`VisitorMut`].
+///
+/// Note that this still visits a shared sub-expression once per occurrence.
+pub trait Visitor: Sized {
+    type Err;
+
+    fn visit_expr(&mut self, e: &Expr) -> Result<(), Self::Err> {
+        walk_expr_ref(self, e)
+    }
+
+    fn visit_exprs(&mut self, es: &[Expr]) -> Result<(), Self::Err> {
+        for e in es {
+            self.visit_expr(e)?;
+        }
+        Ok(())
+    }
+
+    fn visit_var_decl(&mut self, var_ref: &DeclRef<VarDecl>) -> Result<(), Self::Err> {
+        let var_decl = var_ref.borrow();
+        self.visit_ident(&var_decl.name)?;
+        self.visit_ty(&var_decl.ty)
+    }
+
+    fn visit_ty(&mut self, ty: &TyKind) -> Result<(), Self::Err> {
+        walk_ty_ref(self, ty)
+    }
+
+    fn visit_ident(&mut self, _ident: &Ident) -> Result<(), Self::Err> {
+        Ok(())
+    }
+}
+
+pub fn walk_ty_ref<V: Visitor>(visitor: &mut V, ty: &TyKind) -> Result<(), V::Err> {
+    match ty {
+        TyKind::List(element_ty) => visitor.visit_ty(element_ty),
+        TyKind::Unresolved(ident) => visitor.visit_ident(ident),
+        _ => Ok(()),
+    }
+}
+
+pub fn walk_expr_ref<V: Visitor>(visitor: &mut V, e: &Expr) -> Result<(), V::Err> {
+    match &e.kind {
+        ExprKind::Var(ident) => visitor.visit_ident(ident),
+        ExprKind::Call(ident, args) => {
+            visitor.visit_ident(ident)?;
+            visitor.visit_exprs(args)
+        }
+        ExprKind::Ite(cond, lhs, rhs) => {
+            visitor.visit_expr(cond)?;
+            visitor.visit_expr(lhs)?;
+            visitor.visit_expr(rhs)
+        }
+        ExprKind::Binary(_op, lhs, rhs) => {
+            visitor.visit_expr(lhs)?;
+            visitor.visit_expr(rhs)
+        }
+        ExprKind::Unary(_, expr) | ExprKind::Cast(expr) => visitor.visit_expr(expr),
+        ExprKind::Quant(_op, quant_vars, ann, expr) => {
+            for quant_var in quant_vars {
+                match quant_var {
+                    QuantVar::Shadow(var) => visitor.visit_ident(var)?,
+                    QuantVar::Fresh(decl_ref) => visitor.visit_var_decl(decl_ref)?,
+                }
+            }
+            walk_quant_ann_ref(visitor, ann)?;
+            visitor.visit_expr(expr)
+        }
+        ExprKind::Subst(ident, by, expr) => {
+            visitor.visit_ident(ident)?;
+            visitor.visit_expr(by)?;
+            visitor.visit_expr(expr)
+        }
+        ExprKind::Lit(_) => Ok(()),
+    }
+}
+
+pub fn walk_quant_ann_ref<V: Visitor>(visitor: &mut V, ann: &QuantAnn) -> Result<(), V::Err> {
+    for trigger in &ann.triggers {
+        visitor.visit_exprs(trigger.terms())?;
+    }
+    Ok(())
+}

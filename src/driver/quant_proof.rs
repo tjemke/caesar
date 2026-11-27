@@ -6,8 +6,9 @@ use z3::{Config, Context};
 
 use crate::{
     ast::{
-        stats::StatsVisitor, visit::VisitorMut, BinOpKind, Direction, Expr, ExprBuilder, Span,
-        TyKind, UnOpKind,
+        stats::StatsVisitor,
+        visit::{Visitor, VisitorMut},
+        BinOpKind, Direction, Expr, ExprBuilder, Span, TyKind, UnOpKind,
     },
     depgraph::Dependencies,
     driver::{commands::verify::VerifyCommand, error::CaesarError, item::SourceUnitName},
@@ -112,9 +113,9 @@ impl QuantVcProveTask {
     }
 
     /// Trace some statistics about this vc expression.
-    pub fn trace_expr_stats(&mut self) {
+    pub fn trace_expr_stats(&self) {
         let mut stats = StatsVisitor::default();
-        stats.visit_expr(&mut self.expr).unwrap();
+        Visitor::visit_expr(&mut stats, &self.expr).unwrap();
         let stats = stats.stats;
         tracing::info!(
             num_exprs = stats.num_exprs,
