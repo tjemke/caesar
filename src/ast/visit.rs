@@ -434,7 +434,9 @@ pub struct PendingRewrite(Option<RefEqShared<ExprData>>);
 pub mod shared_test {
     use std::collections::HashSet;
 
-    use crate::ast::{BinOpKind, Expr, ExprBuilder, ExprData, Ident, Shared, Span, Symbol, TyKind};
+    use crate::ast::{
+        BinOpKind, Expr, ExprBuilder, ExprData, Ident, Shared, Span, Symbol, TyKind, UnOpKind,
+    };
 
     use super::{walk_expr, walk_expr_ref, Visitor, VisitorMut};
 
@@ -506,5 +508,33 @@ pub mod shared_test {
             (a, b) = (sum.clone(), add(sum, builder.uint(1)));
         }
         (x, y, add(a, b))
+    }
+
+    /// An expression with a shared sub-expression in `\top = e`, `\bot = e`,
+    /// `e <= e'`, and plain contexts.
+    pub fn shared_lattice_contexts(n: usize) -> Expr {
+        let builder = ExprBuilder::new(Span::dummy_span());
+        let eureal = Some(TyKind::EUReal);
+        let bool_ty = Some(TyKind::Bool);
+        let (_, _, chain) = shared_chain(n);
+        let cond = builder.binary(BinOpKind::Ge, bool_ty.clone(), chain, builder.uint(0));
+        let embed = builder.unary(UnOpKind::Embed, eureal.clone(), cond.clone());
+        let iverson = builder.unary(UnOpKind::Iverson, eureal.clone(), cond);
+        let inf = builder.binary(
+            BinOpKind::Inf,
+            eureal.clone(),
+            embed.clone(),
+            iverson.clone(),
+        );
+        let top = builder.top_lit(&TyKind::EUReal);
+        let eq_top = |e| builder.binary(BinOpKind::Eq, bool_ty.clone(), top.clone(), e);
+        let and = |a, b| builder.binary(BinOpKind::And, bool_ty.clone(), a, b);
+        let bot = builder.bot_lit(&TyKind::EUReal);
+        let eq_bot = |e| builder.binary(BinOpKind::Eq, bool_ty.clone(), bot.clone(), e);
+        let leq = builder.binary(BinOpKind::Le, bool_ty.clone(), embed, inf.clone());
+        and(
+            and(eq_top(inf.clone()), eq_bot(inf.clone())),
+            and(and(leq.clone(), leq), eq_top(inf)),
+        )
     }
 }

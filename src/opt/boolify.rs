@@ -391,12 +391,9 @@ impl Boolify {
 #[cfg(test)]
 mod test {
     use crate::{
-        ast::{
-            visit::{
-                shared_test::{num_distinct_nodes, shared_chain, unshare},
-                VisitorMut,
-            },
-            BinOpKind, Expr, ExprBuilder, Span, TyKind, UnOpKind,
+        ast::visit::{
+            shared_test::{num_distinct_nodes, shared_lattice_contexts, unshare},
+            VisitorMut,
         },
         fuzz_expr_opt_test,
     };
@@ -411,38 +408,10 @@ mod test {
         });
     }
 
-    /// An expression with a shared sub-expression in `\top = e`, `\bot = e`,
-    /// `e <= e'`, and plain contexts.
-    fn shared_contexts(n: usize) -> Expr {
-        let builder = ExprBuilder::new(Span::dummy_span());
-        let eureal = Some(TyKind::EUReal);
-        let bool_ty = Some(TyKind::Bool);
-        let (_, _, chain) = shared_chain(n);
-        let cond = builder.binary(BinOpKind::Ge, bool_ty.clone(), chain, builder.uint(0));
-        let embed = builder.unary(UnOpKind::Embed, eureal.clone(), cond.clone());
-        let iverson = builder.unary(UnOpKind::Iverson, eureal.clone(), cond);
-        let inf = builder.binary(
-            BinOpKind::Inf,
-            eureal.clone(),
-            embed.clone(),
-            iverson.clone(),
-        );
-        let top = builder.top_lit(&TyKind::EUReal);
-        let eq_top = |e| builder.binary(BinOpKind::Eq, bool_ty.clone(), top.clone(), e);
-        let and = |a, b| builder.binary(BinOpKind::And, bool_ty.clone(), a, b);
-        let bot = builder.bot_lit(&TyKind::EUReal);
-        let eq_bot = |e| builder.binary(BinOpKind::Eq, bool_ty.clone(), bot.clone(), e);
-        let leq = builder.binary(BinOpKind::Le, bool_ty.clone(), embed, inf.clone());
-        and(
-            and(eq_top(inf.clone()), eq_bot(inf.clone())),
-            and(and(leq.clone(), leq), eq_top(inf)),
-        )
-    }
-
     /// Shared expressions are rewritten exactly as without sharing.
     #[test]
     fn test_shared_same_as_unshared() {
-        let expr = shared_contexts(2);
+        let expr = shared_lattice_contexts(2);
         let mut shared = expr.clone();
         Boolify::default().visit_expr(&mut shared).unwrap();
         let mut tree = unshare(&expr);
@@ -453,7 +422,7 @@ mod test {
     /// Shared expressions stay shared.
     #[test]
     fn test_shared_stays_shared() {
-        let mut expr = shared_contexts(20);
+        let mut expr = shared_lattice_contexts(20);
         let before = num_distinct_nodes(&expr);
         Boolify::default().visit_expr(&mut expr).unwrap();
         assert!(num_distinct_nodes(&expr) <= 3 * before);

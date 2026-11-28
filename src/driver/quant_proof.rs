@@ -178,7 +178,7 @@ impl BoolVcProveTask {
     pub fn opt_relational(&mut self) {
         let span = info_span!("relationalize");
         let _entered = span.enter();
-        (Relational {}).visit_expr(&mut self.vc).unwrap();
+        Relational::default().visit_expr(&mut self.vc).unwrap();
     }
 
     /// Print the theorem to prove.
