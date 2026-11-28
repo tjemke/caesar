@@ -171,7 +171,7 @@ impl BoolVcProveTask {
     pub fn opt_boolify(&mut self) {
         let span = info_span!("boolify");
         let _entered = span.enter();
-        (Boolify {}).visit_expr(&mut self.vc).unwrap();
+        Boolify::default().visit_expr(&mut self.vc).unwrap();
     }
 
     /// Apply the "relational" optimization.
