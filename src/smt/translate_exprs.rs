@@ -820,8 +820,11 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
     }
 }
 
+/// Cache translations of shared expressions. Otherwise, a shared expression
+/// is translated once per occurrence, which takes exponential time for
+/// verification conditions whose expansion is exponentially larger.
 fn is_expr_worth_caching(expr: &Expr) -> bool {
-    Shared::ref_count(expr) > 2
+    Shared::ref_count(expr) > 1
 }
 
 struct TranslateCache<'ctx> {
@@ -867,7 +870,10 @@ mod test {
     use z3::{Config, Context};
 
     use crate::{
-        ast::{ExprBuilder, Span, TyKind},
+        ast::{
+            visit::shared_test::shared_chain, DeclKind, DeclRef, ExprBuilder, Span, TyKind,
+            VarDecl, VarKind,
+        },
         smt::{
             funcs::fuel::literals::LiteralExprSet,
             funcs::{axiomatic::AxiomaticFunctionEncoder, FunctionEncoder},
@@ -904,5 +910,32 @@ mod test {
         let second = translate.t_bool(&one).to_string();
         assert!(first.contains("$Lit"), "not wrapped: {first}");
         assert_eq!(first, second);
+    }
+
+    /// Shared expressions are translated once.
+    #[test]
+    fn test_shared_translated_once() {
+        let ctx = Context::new(&Config::default());
+        let tcx = TyCtx::new(TyKind::EUReal);
+        let (x, y, chain) = shared_chain(16);
+        for name in [x, y] {
+            tcx.declare(DeclKind::VarDecl(DeclRef::new(VarDecl {
+                name,
+                ty: TyKind::UInt,
+                kind: VarKind::Input,
+                span: Span::dummy_span(),
+                created_from: None,
+            })));
+        }
+        let smt_ctx = SmtCtx::new(
+            &ctx,
+            &tcx,
+            AxiomaticFunctionEncoder::default().into_boxed(),
+            DepConfig::All,
+        );
+        let mut translate = TranslateExprs::new(&smt_ctx);
+        translate.t_uint(&chain);
+        // Each of the 16 steps creates shared sums.
+        assert!(translate.cache.cache.last().unwrap().len() >= 16);
     }
 }
