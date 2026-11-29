@@ -1,4 +1,4 @@
-// RUN: @caesar @file --quantifier-instantiation e-matching
+// RUN: @caesar @file --quantifier-instantiation e-matching --z3-seed 1
 
 domain Arith {
     func exp(base: UReal, exponent: UInt): UReal =
