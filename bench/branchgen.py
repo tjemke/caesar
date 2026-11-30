@@ -174,8 +174,25 @@ def stats(block, vars_):
     ssa_*         -- fresh versions per variable after passification
                      (one per assignment + one per branch join on that var)
     joins         -- total join assignments inserted (2 per joined var: one per arm)
+    *_assigns     -- assignments by rhs: const (v = c), copy (v = u), expr (anything
+                     else); expr_operands counts the variables on all expr rhs
+    written_vars  -- variables assigned at least once (besides `v = init_v`)
+
+    All of these can be read off any program, unlike the generator parameters.
     """
-    st = dict(assigns=0, branches=0, ifs=0, flips=0, nondets=0, max_depth=0, joins=0)
+    st = dict(
+        assigns=0,
+        branches=0,
+        ifs=0,
+        flips=0,
+        nondets=0,
+        max_depth=0,
+        joins=0,
+        const_assigns=0,
+        copy_assigns=0,
+        expr_assigns=0,
+        expr_operands=0,
+    )
     writes = {v: 0 for v in vars_}
     ssa = {v: 0 for v in vars_}
 
@@ -183,9 +200,14 @@ def stats(block, vars_):
         paths = 1
         for s in b:
             if s[0] == "assign":
+                _, t, ops, self_, _ = s
                 st["assigns"] += 1
-                writes[s[1]] += 1
-                ssa[s[1]] += 1
+                kind = "expr" if self_ else ("copy" if ops else "const")
+                st[f"{kind}_assigns"] += 1
+                if kind == "expr":
+                    st["expr_operands"] += 1 + len(ops)
+                writes[t] += 1
+                ssa[t] += 1
             elif s[0] == "branch":
                 st["branches"] += 1
                 st[{"if": "ifs", "flip": "flips", "nondet": "nondets"}[s[1]]] += 1
@@ -205,6 +227,7 @@ def stats(block, vars_):
         ssa[v] += 1
     st["paths"] = go(block, 0)
     st["vars"] = len(vars_)
+    st["written_vars"] = sum(1 for n in writes.values() if n)
     st["max_writes_per_var"] = max(writes.values())
     st["max_ssa_per_var"] = max(ssa.values())
     st["total_ssa"] = sum(ssa.values())
