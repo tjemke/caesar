@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.13"
+# dependencies = [
+#     "scipy>=1.18.1",
+# ]
+# ///
 """Naive search over branchgen.py's parameters for programs where one caesar
 mode beats the other.
 
 Usage:
   python3 branchsearch.py <path/to/caesar> [--samples 40] [--climb 40]
-        [--objective no-passify|passify|balanced|crossover|equal [--target S] [--ladder 1,2,...]]
+        [--objective no-passify|passify|balanced|crossover|equal|sobol [--target S] [--ladder 1,2,...]]
         [--minutes M]   (equal: run time budget, e.g. 600 for a night)
+  uv run branchsearch.py ...   (same, with the locked dependencies; sobol needs scipy)
         [--end-passify "<branchgen args>"] [--end-no-passify "<branchgen args>"]
         [--timeout 20] [--search-seed 0]
         [--start "<branchgen args>"] [--space key=v1,v2,...]...
@@ -75,6 +82,21 @@ Score, depending on --objective:
               measurement is ranked at the end; also printed: the best program
               per family (same integer parameters, gen_seed and coproc), and
               equal-top.csv. Ctrl-C prints the results so far.
+  sobol       no search: a dataset for analysing which parameters decide the
+              winner. Every parameter but units is drawn from a scrambled Sobol
+              sequence (--samples points, rounded up to a power of two; seeded
+              by --search-seed): ratios continuously between the min and max of
+              their --space list, all other parameters (gen_seed included)
+              uniformly from their list. Each point is grown along --ladder
+              like a balanced shape and every rung lands in search.csv, so
+              the size effect within a shape can be read off as well. Defaults
+              that differ here: const_ratio 0..0.5 and the ladder starts at
+              units=2 (above that / below that most runs are too quick to time).
+              repair() still clips depth to path_len and nondet_ratio to
+              1 - flip_ratio, so those two are not exactly uniform; the CSV
+              has the values actually run. A prefix of the run (Ctrl-C) is
+              still a balanced sample, as points are evaluated in order.
+              Needs scipy (uv run branchsearch.py ... uses the lockfile).
 For no-passify/passify, timed-out runs count as --timeout seconds (the score is
 then a lower bound) and times are floored at 0.05s against startup noise. A run
 counts as timed out whenever caesar gives no verdict (it reports timeouts as
@@ -132,6 +154,9 @@ FLAG_TO_KEY = {flag: k for k, (flag, _) in SPACE.items()}
 FLOOR = 0.05
 LADDER = [1, 2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 91, 128, 181]
 UNREACHED = -100.0  # balanced: shapes that never reach --target rank below all others
+# sobol: --space defaults that differ from SPACE (from search-equal-overnight:
+# const_ratio > 0.5 gave 80% runs under 0.25s in both modes)
+SOBOL_SPACE = {"const_ratio": [0, 0.5]}
 
 
 def parse_value(s):
@@ -241,7 +266,7 @@ class Search:
         return s if self.a.objective == "no-passify" else -s
 
     def laddered(self):
-        return self.a.objective in ("balanced", "crossover", "equal")
+        return self.a.objective in ("balanced", "crossover", "equal", "sobol")
 
     def evaluate(self, cfg, phase):
         if not self.laddered():
@@ -682,16 +707,42 @@ def equal(a, s, run_batch):
     return sorted(archive(), key=lambda r: (-r["escore"]))
 
 
+def sobol(a, s, run_batch):
+    """Scrambled Sobol design over every parameter but units; each point is
+    grown along the size ladder by evaluate()."""
+    try:
+        from scipy.stats import qmc
+    except ImportError:
+        sys.exit("--objective sobol needs scipy: uv run branchsearch.py ... (see branchsearch.py.lock)")
+    keys = [k for k, (_, v) in s.space.items() if k != "units" and len(set(v)) > 1]
+    m = math.ceil(math.log2(max(1, a.samples)))
+    pts = qmc.Sobol(len(keys), scramble=True, seed=a.search_seed).random_base2(m)
+    cfgs = []
+    for p in pts:
+        cfg = {k: v[0] for k, (_, v) in s.space.items()}
+        for k, u in zip(keys, p):
+            vals = s.space[k][1]
+            if k in RATIO_KEYS:
+                lo, hi = min(vals), max(vals)
+                cfg[k] = round(lo + u * (hi - lo), 4)
+            else:
+                cfg[k] = vals[min(len(vals) - 1, int(u * len(vals)))]
+        cfgs.append(repair(cfg))
+    s.log(f"sobol: {len(cfgs)} shapes over {', '.join(keys)}; ladder {','.join(map(str, a.ladder))}")
+    run_batch(cfgs, "sobol")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("caesar")
     ap.add_argument("--samples", type=int, default=40, help="random configs to evaluate (default 40)")
     ap.add_argument("--climb", type=int, default=40, help="hill-climbing steps afterwards (default 40)")
-    ap.add_argument("--objective", choices=["no-passify", "passify", "balanced", "crossover", "equal"],
+    ap.add_argument("--objective", choices=["no-passify", "passify", "balanced", "crossover", "equal", "sobol"],
                     default="no-passify",
                     help="which mode should win; balanced: both slow and about equal (hill climbing); "
                          "crossover: bisect between a passify-wins and a no-passify-wins shape; "
-                         "equal: long search for equal times near --target (default: no-passify)")
+                         "equal: long search for equal times near --target; "
+                         "sobol: Sobol-sampled shapes, each grown along the ladder (default: no-passify)")
     ap.add_argument("--end-passify", metavar="ARGS",
                     help="crossover: branchgen args of a shape where passify wins (default: best of --samples)")
     ap.add_argument("--end-no-passify", metavar="ARGS",
@@ -712,9 +763,9 @@ def main():
                     help="equal: initial step size (fraction of a ratio's range; log-scale for units)")
     ap.add_argument("--cross-units", type=int, default=None,
                     help="crossover: --units for every point on the path (default: from the endpoints' ladders)")
-    ap.add_argument("--ladder", type=branchrun.ints, default=LADDER,
-                    help=f"balanced/crossover: --units values tried per shape, smallest first "
-                         f"(default {','.join(map(str, LADDER))}, ~sqrt(2) steps)")
+    ap.add_argument("--ladder", type=branchrun.ints, default=None,
+                    help=f"balanced/crossover/sobol: --units values tried per shape, smallest first "
+                         f"(default {','.join(map(str, LADDER))}, ~sqrt(2) steps; sobol: without the 1)")
     ap.add_argument("--target", type=float, default=None,
                     help="balanced/crossover: stop growing a shape once a mode takes this long (default --timeout / 3)")
     ap.add_argument("--timeout", type=int, default=20, help="caesar --timeout per run (default 20)")
@@ -739,6 +790,10 @@ def main():
     a = ap.parse_args()
 
     space = dict(SPACE)
+    if a.objective == "sobol":
+        space.update({k: (SPACE[k][0], v) for k, v in SOBOL_SPACE.items()})
+    if a.ladder is None:
+        a.ladder = LADDER[1:] if a.objective == "sobol" else LADDER
     for o in a.space:
         k, _, vals = o.partition("=")
         if k not in SPACE:
@@ -775,6 +830,9 @@ def main():
         if a.objective == "equal":
             cross_top = [dict(r, score=r["escore"]) for r in equal(a, s, run_batch)]
             raise _Done
+        if a.objective == "sobol":
+            sobol(a, s, run_batch)
+            raise _Done
         if a.start:
             run_batch([from_args(a.start)], "start")
         run_batch([s.random_cfg() for _ in range(a.samples)], "random")
@@ -804,6 +862,16 @@ def main():
         ex.shutdown()
     else:
         ex.shutdown()
+
+    if a.objective == "sobol":  # a dataset, not a ranking: summary only
+        with s.lock:
+            shapes = [r for r in s.shapes.values() if r]
+        known = [r for r in shapes if r.get("signed") is not None]
+        print(f"\nsobol: {len(s.shapes)} shapes measured, {sum(r['reached'] for r in shapes)} reached "
+              f"--target {a.target:g}s; winner known for {len(known)}, passify faster in "
+              f"{sum(r['signed'] < 0 for r in known)}")
+        print(f"all evaluations (every ladder rung): {s.csv_path}", flush=True)
+        return
 
     top = s.best(a.top)
     if cross_top is not None and a.objective == "equal":
