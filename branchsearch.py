@@ -152,6 +152,26 @@ SPACE = {
 __doc__ += "\n".join(f"  {k:13} {v[1]}" for k, v in SPACE.items()) + "\n"
 
 FLAG_TO_KEY = {flag: k for k, (flag, _) in SPACE.items()}
+# branchgen's `// stat` lines that go into search.csv: measured on the program
+# text, so (unlike the SPACE parameters) available for any program
+CODE_STATS = [
+    "assigns",
+    "branches",
+    "ifs",
+    "flips",
+    "nondets",
+    "max_depth",
+    "paths",
+    "written_vars",
+    "max_writes_per_var",
+    "max_ssa_per_var",
+    "total_ssa",
+    "joins",
+    "const_assigns",
+    "copy_assigns",
+    "expr_assigns",
+    "expr_operands",
+]
 FLOOR = 0.05
 LADDER = [1, 2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 91, 128, 181]
 UNREACHED = -100.0  # balanced: shapes that never reach --target rank below all others
@@ -238,6 +258,8 @@ class Search:
         self.shapes = {}  # balanced: shape key -> result at its final ladder rung
         self.lock = threading.RLock()  # cache, shapes, counter, CSV and stdout
         self.n = 0
+        self.total = None  # sobol: distinct shapes to evaluate, for the progress line
+        self.t0 = time.monotonic()
         os.makedirs(a.out, exist_ok=True)
         self.csv_path = os.path.join(a.out, "search.csv")
         self.fh = open(self.csv_path, "a", newline="")
@@ -320,6 +342,7 @@ class Search:
                 )
             with self.lock:
                 self.shapes[k] = shape
+            self.progress()
             return shape
         slow = max(last["t_passify"], last["t_no_passify"])
         shape = dict(
@@ -338,7 +361,22 @@ class Search:
             f"{decisive['t_no_passify']:.2f}s, log2 ratio {shape['signed']:+.2f}"
             f"  {describe(dict(cfg, units=0))}"
         )
+        self.progress()
         return shape
+
+    def progress(self):
+        """sobol: shapes done out of the total, with a naive linear ETA."""
+        if not self.total:
+            return
+        with self.lock:
+            done = len(self.shapes)
+        el = time.monotonic() - self.t0
+        eta = el / done * (self.total - done)
+        hm = lambda t: f"{int(t // 3600)}h{int(t % 3600 // 60):02d}m"
+        self.log(
+            f"    progress: {done}/{self.total} shapes ({100 * done / self.total:.1f}%), "
+            f"elapsed {hm(el)}, eta {hm(eta)}"
+        )
 
     def eval_key(self, cfg):
         """What evaluate() deduplicates on: the shape for balanced, else the config."""
@@ -420,18 +458,7 @@ class Search:
             file=path,
             genargs=describe(cfg),
             **{k2: cfg[k2] for k2 in SPACE},
-            **{
-                s: st[s]
-                for s in [
-                    "assigns",
-                    "branches",
-                    "paths",
-                    "max_writes_per_var",
-                    "max_ssa_per_var",
-                    "total_ssa",
-                    "joins",
-                ]
-            },
+            **{s: st[s] for s in CODE_STATS},
         )
         mark = (
             (" (both timed out)" if both_out else " (timed out, excluded)")
@@ -918,8 +945,10 @@ def sobol(a, s, run_batch):
             else:
                 cfg[k] = vals[min(len(vals) - 1, int(u * len(vals)))]
         cfgs.append(repair(cfg))
+    s.total = len({s.eval_key(c) for c in cfgs})  # run_batch drops duplicate shapes
+    s.t0 = time.monotonic()
     s.log(
-        f"sobol: {len(cfgs)} shapes over {', '.join(keys)}; ladder {','.join(map(str, a.ladder))}"
+        f"sobol: {len(cfgs)} points, {s.total} distinct shapes over {', '.join(keys)}; ladder {','.join(map(str, a.ladder))}"
     )
     run_batch(cfgs, "sobol")
 

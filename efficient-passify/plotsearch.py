@@ -17,6 +17,17 @@ Views:
               columns: log2_ratio = log2(t_passify / t_no_passify) (> 0:
               --no-passify faster), log2_paths, branches/joins/SSA per
               assignment, ...
+
+Columns come in groups, kept apart in every picker and axis title:
+  generator parameters  branchgen.py's knobs (branch_ratio, const_ratio, ...):
+                        how a test program was made, unknown for a real program
+  code stats            counted on the program text (branchgen's `// stat`
+                        lines): what a heuristic inside caesar could look at
+  measured by caesar    from caesar's output (ssa_meas_max: versions in the
+                        passified core)
+  outcome               the runtimes and their ratio
+Columns without a value in any row (e.g. code stats added after an old
+search.csv was written) are left out.
   Sizes       both modes' runtime against --units for one shape (all
               parameters but units), from the size-ladder rungs
   Noise       re-measured programs (repeats > 1): first single run against the
@@ -64,6 +75,16 @@ NUM = [
     "max_ssa_per_var",
     "total_ssa",
     "joins",
+    # newer branchgen stats; absent (None) in older search.csv files
+    "ifs",
+    "flips",
+    "nondets",
+    "max_depth",
+    "written_vars",
+    "const_assigns",
+    "copy_assigns",
+    "expr_assigns",
+    "expr_operands",
 ]
 STR = ["phase", "v_passify", "v_no_passify", "file", "genargs"]
 
@@ -122,6 +143,15 @@ def derive(d):
     )
     cr, cp = d["const_ratio"], d["copy_ratio"]
     d["const_plus_copy"] = cr + cp if cr is not None and cp is not None else None
+    # code-side counterparts of the generator ratios
+    share = lambda k, total: d[k] / total if total and d[k] is not None else None  # noqa: E731
+    d["program_vars"] = d["vars"]
+    d["const_share"] = share("const_assigns", a)
+    d["copy_share"] = share("copy_assigns", a)
+    d["operands_per_expr"] = share("expr_operands", d["expr_assigns"])
+    d["flip_share"] = share("flips", d["branches"])
+    d["nondet_share"] = share("nondets", d["branches"])
+    d["written_share"] = share("written_vars", d["vars"])
     # phase without ladder rung / round number: random/u16 -> random, bisect3 -> bisect
     d["phase_group"] = re.sub(r"\d+$", "", d["phase"].split("/")[0]) or "?"
     tout = d["passify_timed_out"] or d["no_passify_timed_out"]
@@ -148,42 +178,77 @@ def derive(d):
     return d
 
 
-COLS_NUM = [
-    "t_passify",
-    "t_no_passify",
-    "log2_ratio",
-    "abs_log2_ratio",
-    "t_slow",
-    "t_sum",
-    "units",
-    "path_len",
-    "branch_ratio",
-    "depth",
-    "vars",
-    "dup",
-    "touch",
-    "const_ratio",
-    "copy_ratio",
-    "const_plus_copy",
-    "flip_ratio",
-    "nondet_ratio",
-    "coproc",
-    "gen_seed",
-    "assigns",
-    "branches",
-    "joins",
-    "log2_paths",
-    "max_writes_per_var",
-    "max_ssa_per_var",
-    "total_ssa",
-    "ssa_meas_max",
-    "branches_per_assign",
-    "joins_per_assign",
-    "ssa_per_assign",
-    "ssa_over_writes",
-    "repeats",
-    "n",
+# (key, label, columns): the numeric columns by where they come from
+GROUPS = [
+    (
+        "outcome",
+        "outcome",
+        [
+            "t_passify",
+            "t_no_passify",
+            "log2_ratio",
+            "abs_log2_ratio",
+            "t_slow",
+            "t_sum",
+        ],
+    ),
+    (
+        "code",
+        "code stats (observable in any program)",
+        [
+            "assigns",
+            "branches",
+            "ifs",
+            "flips",
+            "nondets",
+            "max_depth",
+            "program_vars",
+            "written_vars",
+            "joins",
+            "log2_paths",
+            "max_writes_per_var",
+            "max_ssa_per_var",
+            "total_ssa",
+            "const_assigns",
+            "copy_assigns",
+            "expr_assigns",
+            "expr_operands",
+            "branches_per_assign",
+            "joins_per_assign",
+            "ssa_per_assign",
+            "ssa_over_writes",
+            "const_share",
+            "copy_share",
+            "operands_per_expr",
+            "flip_share",
+            "nondet_share",
+            "written_share",
+        ],
+    ),
+    ("caesar", "measured by caesar", ["ssa_meas_max"]),
+    (
+        "gen",
+        "generator parameters (not observable)",
+        [
+            "units",
+            "path_len",
+            "branch_ratio",
+            "depth",
+            "vars",
+            "dup",
+            "touch",
+            "const_ratio",
+            "copy_ratio",
+            "const_plus_copy",
+            "flip_ratio",
+            "nondet_ratio",
+            "coproc",
+            "gen_seed",
+        ],
+    ),
+    ("run", "run", ["repeats", "n"]),
 ]
+COLS_NUM = [c for _, _, cs in GROUPS for c in cs]
 COLS_CAT = ["phase_group", "dataset", "timeout", "winner"]
 COLS_STR = ["phase", "genargs", "file", "v_passify", "v_no_passify", "shape"]
 
@@ -218,8 +283,11 @@ def main():
         sys.exit("no rows")
     rows = [derive(d) for d in rows]
     data = {c: [d.get(c) for d in rows] for c in COLS_NUM + COLS_CAT + COLS_STR}
+    have = {c for c in COLS_NUM if any(v is not None for v in data[c])}
+    groups = [(k, label, [c for c in cs if c in have]) for k, label, cs in GROUPS]
     meta = dict(
-        num=COLS_NUM,
+        num=[c for _, _, cs in groups for c in cs],
+        groups=[g for g in groups if g[2]],
         cat=COLS_CAT,
         target=a.target,
         floor=FLOOR,
@@ -353,6 +421,9 @@ tr.sel td { outline: 1px solid var(--accent); }
       <div class="plot" id="e-plot"></div>
       <div class="note">log2_ratio = log2(t_passify / t_no_passify), times floored at __FLOOR__s:
         &gt; 0 means --no-passify is faster. The median line appears when x has at most 40 distinct values.</div>
+      <div class="note">Generator parameters only say how a test program was made; a heuristic inside
+        caesar can look at code stats only (e.g. const_share instead of const_ratio,
+        ssa_per_assign instead of branch_ratio).</div>
     </section>
     <section class="view" data-tab="Sizes">
       <div class="ctl">
@@ -470,7 +541,7 @@ function colouredTraces(idx, col, xy, extraMarker) {
            text: idx.map(i => HOV[i]), hovertemplate: "%{text}<extra></extra>",
            marker: Object.assign({size: 6, opacity: .75, color: c, symbol: idx.map(sym),
              colorscale: diverging ? [[0, "#2f6fdb"], [.5, "#d8d8d8"], [1, "#d9622b"]] : "Viridis",
-             cmin, cmax, colorbar: {title: {text: col, side: "right"}, thickness: 12}}, extraMarker)}];
+             cmin, cmax, colorbar: {title: {text: title(col), side: "right"}, thickness: 12}}, extraMarker)}];
 }
 function selTrace(x, y) {
   return {type: "scatter", mode: "markers", x: [x], y: [y], hoverinfo: "skip", showlegend: false,
@@ -484,14 +555,21 @@ function hookClick(el) {
     if (p != null) select(Array.isArray(p.customdata) ? p.customdata[0] : p.customdata);
   });
 }
-function options(id, cols, def) {
+// column pickers list the columns by group (generator parameters vs code stats, ...)
+const GROUP = {};
+for (const [k, , cs] of M.groups) for (const c of cs) GROUP[c] = k;
+const SHORT = {code: "code stat", caesar: "measured by caesar", gen: "generator param", run: "run"};
+const title = c => SHORT[GROUP[c]] ? `${c} <span style="color:${css("--muted")}">· ${SHORT[GROUP[c]]}</span>` : c;
+const PICK = [["cat", "categories", M.cat], ...M.groups];
+function options(id, groups, def) {
   const s = document.getElementById(id);
-  s.innerHTML = cols.map(c => `<option${c === def ? " selected" : ""}>${c}</option>`).join("");
+  const opt = c => `<option${c === def ? " selected" : ""}>${c}</option>`;
+  s.innerHTML = groups.map(([, label, cs]) => `<optgroup label="${label}">${cs.map(opt).join("")}</optgroup>`).join("");
   s.addEventListener("input", () => render());
 }
 
 // ---------- Parity ----------
-options("p-color", [...M.cat, ...M.num], "phase_group");
+options("p-color", PICK, "phase_group");
 document.getElementById("p-guides").addEventListener("input", () => render());
 function parity(idx) {
   const col = document.getElementById("p-color").value;
@@ -521,9 +599,9 @@ function parity(idx) {
 }
 
 // ---------- Explore ----------
-options("e-x", M.num, "branches_per_assign");
-options("e-y", M.num, "log2_ratio");
-options("e-color", [...M.cat, ...M.num], "phase_group");
+options("e-x", M.groups, "branches_per_assign");
+options("e-y", M.groups, "log2_ratio");
+options("e-color", PICK, "phase_group");
 ["e-xlog", "e-ylog", "e-med", "e-jit"].forEach(id => document.getElementById(id).addEventListener("input", () => render()));
 function explore(idx) {
   const xc = document.getElementById("e-x").value, yc = document.getElementById("e-y").value;
@@ -548,8 +626,8 @@ function explore(idx) {
   }
   if (sel != null && D[xc][sel] != null) traces.push(selTrace(D[xc][sel] + jit(sel), D[yc][sel]));
   const L = baseLayout();
-  L.xaxis = Object.assign(L.xaxis, {title: xc, type: xlog ? "log" : "linear"});
-  L.yaxis = Object.assign(L.yaxis, {title: yc, type: ylog ? "log" : "linear"});
+  L.xaxis = Object.assign(L.xaxis, {title: title(xc), type: xlog ? "log" : "linear"});
+  L.yaxis = Object.assign(L.yaxis, {title: title(yc), type: ylog ? "log" : "linear"});
   if (yc === "log2_ratio") L.shapes = [{type: "line", xref: "paper", x0: 0, x1: 1, y0: 0, y1: 0, line: {color: css("--muted"), width: 1}}];
   const el = document.getElementById("e-plot");
   Plotly.react(el, traces, L, {responsive: true, displaylogo: false});
@@ -677,10 +755,18 @@ function select(i) {
       <dt>log2 ratio</dt><dd>${fmt(D.log2_ratio[i], 3)} (${D.winner[i]} faster)</dd>
       <dt>runs/mode</dt><dd>${D.repeats[i]}${D.repeats[i] > 1 ? " (median)" : ""}</dd>
       <dt>phase</dt><dd>${esc(D.phase[i])} · #${D.n[i]} · ${esc(D.dataset[i])}</dd>
-      <dt>assigns</dt><dd>${D.assigns[i]} · branches ${D.branches[i]} · joins ${D.joins[i]}</dd>
+    </dl>
+    <div class="note">code stats</div>
+    <dl>
+      <dt>assigns</dt><dd>${D.assigns[i]}${D.const_assigns && D.const_assigns[i] != null
+        ? ` (const ${D.const_assigns[i]} · copy ${D.copy_assigns[i]} · expr ${D.expr_assigns[i]}, ${fmt(D.operands_per_expr[i], 1)} operands each)` : ""}</dd>
+      <dt>branches</dt><dd>${D.branches[i]}${D.ifs && D.ifs[i] != null
+        ? ` (if ${D.ifs[i]} · flip ${D.flips[i]} · nondet ${D.nondets[i]}, depth ${D.max_depth[i]})` : ""} · joins ${D.joins[i]}</dd>
       <dt>paths</dt><dd>2^${fmt(D.log2_paths[i], 1)}</dd>
       <dt>SSA</dt><dd>total ${D.total_ssa[i]} · max/var ${D.max_ssa_per_var[i]} (writes ${D.max_writes_per_var[i]})</dd>
-    </dl>` +
+    </dl>
+    <div class="note">generator parameters</div>
+    <pre>${esc(D.genargs[i])}</pre>` +
     cmds.map(([h, c], k) => `<div class="note">${h} <button class="btn" data-c="${k}">copy</button></div><pre>${esc(c)}</pre>`).join("") +
     `<button class="btn" id="d-shape">show its size curve</button>`;
   document.querySelectorAll("#detail [data-c]").forEach(b => b.onclick = () => {
