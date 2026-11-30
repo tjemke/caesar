@@ -39,10 +39,32 @@ import sys
 FLOOR = 0.05  # same floor as branchsearch.py: startup noise
 PLOTLY = "https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"
 
-NUM = ["n", "repeats", "score", "t_passify", "t_no_passify", "ssa_meas_max", "units", "path_len",
-       "branch_ratio", "depth", "vars", "dup", "touch", "const_ratio", "copy_ratio", "flip_ratio",
-       "nondet_ratio", "gen_seed", "assigns", "branches", "max_writes_per_var", "max_ssa_per_var",
-       "total_ssa", "joins"]
+NUM = [
+    "n",
+    "repeats",
+    "score",
+    "t_passify",
+    "t_no_passify",
+    "ssa_meas_max",
+    "units",
+    "path_len",
+    "branch_ratio",
+    "depth",
+    "vars",
+    "dup",
+    "touch",
+    "const_ratio",
+    "copy_ratio",
+    "flip_ratio",
+    "nondet_ratio",
+    "gen_seed",
+    "assigns",
+    "branches",
+    "max_writes_per_var",
+    "max_ssa_per_var",
+    "total_ssa",
+    "joins",
+]
 STR = ["phase", "v_passify", "v_no_passify", "file", "genargs"]
 
 
@@ -87,57 +109,132 @@ def derive(d):
     d["t_slow"] = max(tp, tn)
     d["t_sum"] = tp + tn
     a = d["assigns"] or 0
-    d["branches_per_assign"] = d["branches"] / a if a and d["branches"] is not None else None
+    d["branches_per_assign"] = (
+        d["branches"] / a if a and d["branches"] is not None else None
+    )
     d["joins_per_assign"] = d["joins"] / a if a and d["joins"] is not None else None
-    d["ssa_per_assign"] = d["total_ssa"] / a if a and d["total_ssa"] is not None else None
+    d["ssa_per_assign"] = (
+        d["total_ssa"] / a if a and d["total_ssa"] is not None else None
+    )
     w = d["max_writes_per_var"]
-    d["ssa_over_writes"] = d["max_ssa_per_var"] / w if w and d["max_ssa_per_var"] is not None else None
+    d["ssa_over_writes"] = (
+        d["max_ssa_per_var"] / w if w and d["max_ssa_per_var"] is not None else None
+    )
     cr, cp = d["const_ratio"], d["copy_ratio"]
     d["const_plus_copy"] = cr + cp if cr is not None and cp is not None else None
     # phase without ladder rung / round number: random/u16 -> random, bisect3 -> bisect
     d["phase_group"] = re.sub(r"\d+$", "", d["phase"].split("/")[0]) or "?"
     tout = d["passify_timed_out"] or d["no_passify_timed_out"]
-    d["timeout"] = ("both" if d["passify_timed_out"] and d["no_passify_timed_out"] else
-                    "passify" if d["passify_timed_out"] else "no-passify" if tout else "none")
-    d["winner"] = "passify" if d["log2_ratio"] < 0 else "no-passify" if d["log2_ratio"] > 0 else "tie"
+    d["timeout"] = (
+        "both"
+        if d["passify_timed_out"] and d["no_passify_timed_out"]
+        else "passify"
+        if d["passify_timed_out"]
+        else "no-passify"
+        if tout
+        else "none"
+    )
+    d["winner"] = (
+        "passify"
+        if d["log2_ratio"] < 0
+        else "no-passify"
+        if d["log2_ratio"] > 0
+        else "tie"
+    )
     # shape = everything but the size: one curve in the Sizes view
-    d["shape"] = d["dataset"] + " | " + re.sub(r"--units \d+ ?", "", d["genargs"]).strip()
+    d["shape"] = (
+        d["dataset"] + " | " + re.sub(r"--units \d+ ?", "", d["genargs"]).strip()
+    )
     return d
 
 
-COLS_NUM = ["t_passify", "t_no_passify", "log2_ratio", "abs_log2_ratio", "t_slow", "t_sum",
-            "units", "path_len", "branch_ratio", "depth", "vars", "dup", "touch", "const_ratio",
-            "copy_ratio", "const_plus_copy", "flip_ratio", "nondet_ratio", "coproc", "gen_seed",
-            "assigns", "branches", "joins", "log2_paths", "max_writes_per_var", "max_ssa_per_var",
-            "total_ssa", "ssa_meas_max", "branches_per_assign", "joins_per_assign", "ssa_per_assign",
-            "ssa_over_writes", "repeats", "n"]
+COLS_NUM = [
+    "t_passify",
+    "t_no_passify",
+    "log2_ratio",
+    "abs_log2_ratio",
+    "t_slow",
+    "t_sum",
+    "units",
+    "path_len",
+    "branch_ratio",
+    "depth",
+    "vars",
+    "dup",
+    "touch",
+    "const_ratio",
+    "copy_ratio",
+    "const_plus_copy",
+    "flip_ratio",
+    "nondet_ratio",
+    "coproc",
+    "gen_seed",
+    "assigns",
+    "branches",
+    "joins",
+    "log2_paths",
+    "max_writes_per_var",
+    "max_ssa_per_var",
+    "total_ssa",
+    "ssa_meas_max",
+    "branches_per_assign",
+    "joins_per_assign",
+    "ssa_per_assign",
+    "ssa_over_writes",
+    "repeats",
+    "n",
+]
 COLS_CAT = ["phase_group", "dataset", "timeout", "winner"]
 COLS_STR = ["phase", "genargs", "file", "v_passify", "v_no_passify", "shape"]
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("inputs", nargs="+", help="branchsearch.py output dirs or search.csv files")
-    ap.add_argument("--target", type=float, default=None,
-                    help="the search's --target in seconds (drawn as guide lines)")
-    ap.add_argument("--out", default=None, help="output HTML (default: explore.html in the first dir)")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "inputs", nargs="+", help="branchsearch.py output dirs or search.csv files"
+    )
+    ap.add_argument(
+        "--target",
+        type=float,
+        default=None,
+        help="the search's --target in seconds (drawn as guide lines)",
+    )
+    ap.add_argument(
+        "--out",
+        default=None,
+        help="output HTML (default: explore.html in the first dir)",
+    )
     a = ap.parse_args()
 
     rows = []
     for p in a.inputs:
-        label = os.path.basename(os.path.normpath(p if os.path.isdir(p) else os.path.dirname(p) or p))
+        label = os.path.basename(
+            os.path.normpath(p if os.path.isdir(p) else os.path.dirname(p) or p)
+        )
         rows += load(p, label)
     if not rows:
         sys.exit("no rows")
     rows = [derive(d) for d in rows]
     data = {c: [d.get(c) for d in rows] for c in COLS_NUM + COLS_CAT + COLS_STR}
-    meta = dict(num=COLS_NUM, cat=COLS_CAT, target=a.target, floor=FLOOR,
-                sources=[os.path.abspath(p) for p in a.inputs])
+    meta = dict(
+        num=COLS_NUM,
+        cat=COLS_CAT,
+        target=a.target,
+        floor=FLOOR,
+        sources=[os.path.abspath(p) for p in a.inputs],
+    )
 
-    out = a.out or os.path.join(a.inputs[0] if os.path.isdir(a.inputs[0])
-                                else os.path.dirname(a.inputs[0]) or ".", "explore.html")
-    blob = json.dumps(dict(data=data, meta=meta), separators=(",", ":"), allow_nan=False,
-                      default=str).replace("</", "<\\/")
+    out = a.out or os.path.join(
+        a.inputs[0]
+        if os.path.isdir(a.inputs[0])
+        else os.path.dirname(a.inputs[0]) or ".",
+        "explore.html",
+    )
+    blob = json.dumps(
+        dict(data=data, meta=meta), separators=(",", ":"), allow_nan=False, default=str
+    ).replace("</", "<\\/")
     with open(out, "w") as fh:
         fh.write(PAGE.replace("__PLOTLY__", PLOTLY).replace("__DATA__", blob))
     print(f"{len(rows)} rows -> {out}")
