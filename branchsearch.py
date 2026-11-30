@@ -114,6 +114,7 @@ Three different seeds are in play, keep them apart:
 Parameter space (override any entry with --space key=v1,v2,..., e.g.
 --space depth=2,3 --space const_ratio=0.5,0.75):
 """
+
 import argparse
 import csv
 import math
@@ -249,8 +250,10 @@ class Search:
         cfg = dict(cfg)
         # balanced: units is set by the size ladder, not searched
         fixed = ("units",) if self.laddered() else ()
-        for k in self.rng.sample([k for k in self.space if len(self.space[k][1]) > 1 and k not in fixed],
-                                 self.rng.choice([1, 1, 2])):
+        for k in self.rng.sample(
+            [k for k in self.space if len(self.space[k][1]) > 1 and k not in fixed],
+            self.rng.choice([1, 1, 2]),
+        ):
             vals = self.space[k][1]
             if self.rng.random() < 0.2 or cfg[k] not in vals:
                 cfg[k] = self.rng.choice(vals)
@@ -293,30 +296,48 @@ class Search:
         # rung where exactly one mode timed out before the target was reached
         # (then the winner is clear, the ratio a lower bound).
         decisive = None
-        if stop and not reached and (branchrun.finished(stop["v_passify"])
-                                     != branchrun.finished(stop["v_no_passify"])):
+        if (
+            stop
+            and not reached
+            and (
+                branchrun.finished(stop["v_passify"])
+                != branchrun.finished(stop["v_no_passify"])
+            )
+        ):
             decisive = stop
         elif last:
             decisive = last
         if last is None:  # not even the smallest rung finished in both modes
             shape = None
             if decisive:  # ...but one mode clearly wins: usable for crossover
-                shape = dict(decisive, reached=False, excluded=True, signed=signed(decisive),
-                             score=UNREACHED, decisive=decisive)
+                shape = dict(
+                    decisive,
+                    reached=False,
+                    excluded=True,
+                    signed=signed(decisive),
+                    score=UNREACHED,
+                    decisive=decisive,
+                )
             with self.lock:
                 self.shapes[k] = shape
             return shape
         slow = max(last["t_passify"], last["t_no_passify"])
-        shape = dict(last, reached=reached, signed=signed(decisive),
-                     score=last["score"] if reached else UNREACHED + math.log2(max(slow, FLOOR)))
+        shape = dict(
+            last,
+            reached=reached,
+            signed=signed(decisive),
+            score=last["score"] if reached else UNREACHED + math.log2(max(slow, FLOOR)),
+        )
         with self.lock:
             self.shapes[k] = shape
         shape["decisive"] = decisive
-        self.log(f"    shape {'reached' if reached else 'did NOT reach'} --target {self.a.target:g}s"
-                 f" at units={last['cfg']['units']}: score {shape['score']:+.2f}; at units="
-                 f"{decisive['cfg']['units']} passify {decisive['t_passify']:.2f}s no-passify "
-                 f"{decisive['t_no_passify']:.2f}s, log2 ratio {shape['signed']:+.2f}"
-                 f"  {describe(dict(cfg, units=0))}")
+        self.log(
+            f"    shape {'reached' if reached else 'did NOT reach'} --target {self.a.target:g}s"
+            f" at units={last['cfg']['units']}: score {shape['score']:+.2f}; at units="
+            f"{decisive['cfg']['units']} passify {decisive['t_passify']:.2f}s no-passify "
+            f"{decisive['t_no_passify']:.2f}s, log2 ratio {shape['signed']:+.2f}"
+            f"  {describe(dict(cfg, units=0))}"
+        )
         return shape
 
     def eval_key(self, cfg):
@@ -348,7 +369,9 @@ class Search:
         if int(st["assigns"]) > a.max_assigns:
             with self.lock:
                 self.cache[k] = None
-            self.log(f"[{n}] skip ({st['assigns']} assigns > --max-assigns): {describe(cfg)}")
+            self.log(
+                f"[{n}] skip ({st['assigns']} assigns > --max-assigns): {describe(cfg)}"
+            )
             return None
         name = f"s{n:04d}_" + re.search(r"proc (\w+)\(", prog).group(1)
         path = os.path.join(a.out, f"{name}.heyvl")
@@ -358,7 +381,9 @@ class Search:
         for mode in ["passify", "--no-passify"]:
             runs = []
             for _ in range(repeats):
-                dt, verdict, (mmax, _, _) = branchrun.run(a.caesar, path, mode, None, a.timeout)
+                dt, verdict, (mmax, _, _) = branchrun.run(
+                    a.caesar, path, mode, None, a.timeout
+                )
                 timed_out = not branchrun.finished(verdict)
                 runs.append((a.timeout if timed_out else dt, verdict, timed_out, mmax))
                 if timed_out:  # no point in waiting for the timeout again
@@ -369,15 +394,50 @@ class Search:
         excluded = (top or ton) if self.laddered() else (top and ton)
         both_out = top and ton
         sc = 0.0 if excluded else self.score(tp, tn)
-        r = dict(cfg=cfg, path=path, score=sc, t_passify=tp, t_no_passify=tn,
-                 v_passify=vp, v_no_passify=vn, excluded=excluded, repeats=repeats)
-        row = dict(n=n, phase=phase, repeats=repeats, score=f"{sc:.3f}", t_passify=f"{tp:.3f}",
-                   t_no_passify=f"{tn:.3f}", passify_timed_out=top, no_passify_timed_out=ton,
-                   v_passify=vp, v_no_passify=vn, ssa_meas_max=ssa_meas, file=path,
-                   genargs=describe(cfg), **{k2: cfg[k2] for k2 in SPACE},
-                   **{s: st[s] for s in ["assigns", "branches", "paths", "max_writes_per_var",
-                                         "max_ssa_per_var", "total_ssa", "joins"]})
-        mark = (" (both timed out)" if both_out else " (timed out, excluded)") if excluded else ""
+        r = dict(
+            cfg=cfg,
+            path=path,
+            score=sc,
+            t_passify=tp,
+            t_no_passify=tn,
+            v_passify=vp,
+            v_no_passify=vn,
+            excluded=excluded,
+            repeats=repeats,
+        )
+        row = dict(
+            n=n,
+            phase=phase,
+            repeats=repeats,
+            score=f"{sc:.3f}",
+            t_passify=f"{tp:.3f}",
+            t_no_passify=f"{tn:.3f}",
+            passify_timed_out=top,
+            no_passify_timed_out=ton,
+            v_passify=vp,
+            v_no_passify=vn,
+            ssa_meas_max=ssa_meas,
+            file=path,
+            genargs=describe(cfg),
+            **{k2: cfg[k2] for k2 in SPACE},
+            **{
+                s: st[s]
+                for s in [
+                    "assigns",
+                    "branches",
+                    "paths",
+                    "max_writes_per_var",
+                    "max_ssa_per_var",
+                    "total_ssa",
+                    "joins",
+                ]
+            },
+        )
+        mark = (
+            (" (both timed out)" if both_out else " (timed out, excluded)")
+            if excluded
+            else ""
+        )
         with self.lock:
             self.cache[k] = r
             if self.w is None:
@@ -386,8 +446,11 @@ class Search:
                     self.w.writeheader()
             self.w.writerow(row)
             self.fh.flush()
-            print(f"[{n}] {phase:6} score={sc:+6.2f}  passify {tp:6.2f}s{'*' if top else ' '} "
-                  f"no-passify {tn:6.2f}s{'*' if ton else ' '}{mark}  {describe(cfg)}", flush=True)
+            print(
+                f"[{n}] {phase:6} score={sc:+6.2f}  passify {tp:6.2f}s{'*' if top else ' '} "
+                f"no-passify {tn:6.2f}s{'*' if ton else ' '}{mark}  {describe(cfg)}",
+                flush=True,
+            )
         return r
 
     def best(self, k=1):
@@ -403,7 +466,9 @@ class _Done(Exception):
 
 def rung_signed(r):
     """Sign information of a single run record, or None if not comparable."""
-    if r is None or not (branchrun.finished(r["v_passify"]) or branchrun.finished(r["v_no_passify"])):
+    if r is None or not (
+        branchrun.finished(r["v_passify"]) or branchrun.finished(r["v_no_passify"])
+    ):
         return None
     return signed(r)
 
@@ -418,9 +483,15 @@ def crossover(a, s, run_batch):
     if a.end_no_passify:
         ends["B"] = from_args(a.end_no_passify)
     if len(ends) < 2:
-        rs = [r for r in run_batch([s.random_cfg() for _ in range(a.samples)], "random") if known(r)]
+        rs = [
+            r
+            for r in run_batch([s.random_cfg() for _ in range(a.samples)], "random")
+            if known(r)
+        ]
         if not rs:
-            sys.exit("no random shape gave a usable measurement; raise --timeout or --samples")
+            sys.exit(
+                "no random shape gave a usable measurement; raise --timeout or --samples"
+            )
         rs.sort(key=lambda r: r["signed"])
         ends.setdefault("A", rs[0]["cfg"])
         ends.setdefault("B", rs[-1]["cfg"])
@@ -429,31 +500,44 @@ def crossover(a, s, run_batch):
     # 2. pin gen_seed/coproc to one endpoint's values; the pinned endpoints must
     #    still lie on opposite sides
     pair = None
-    for a_, b_ in [(A, B), (A, dict(B, **{k: A[k] for k in PINNED})),
-                   (dict(A, **{k: B[k] for k in PINNED}), B)]:
+    for a_, b_ in [
+        (A, B),
+        (A, dict(B, **{k: A[k] for k in PINNED})),
+        (dict(A, **{k: B[k] for k in PINNED}), B),
+    ]:
         if any(a_[k] != b_[k] for k in PINNED):
             continue
         ra, rb = run_batch([a_, b_], "end")
         if known(ra) and known(rb) and ra["signed"] < 0 < rb["signed"]:
             pair = (a_, b_, ra, rb)
             break
-        s.log(f"endpoint pair not on opposite sides: {ra and ra.get('signed')} / {rb and rb.get('signed')}")
+        s.log(
+            f"endpoint pair not on opposite sides: {ra and ra.get('signed')} / {rb and rb.get('signed')}"
+        )
     if pair is None:
-        sys.exit("could not find endpoints with passify winning at one and --no-passify at the other "
-                 "(with gen_seed/coproc pinned); give them with --end-passify / --end-no-passify")
+        sys.exit(
+            "could not find endpoints with passify winning at one and --no-passify at the other "
+            "(with gen_seed/coproc pinned); give them with --end-passify / --end-no-passify"
+        )
     A, B, ra, rb = pair
 
     # 3. one size for the whole path, then make sure the endpoints still disagree there
-    U = a.cross_units or max(ra["decisive"]["cfg"]["units"], rb["decisive"]["cfg"]["units"])
+    U = a.cross_units or max(
+        ra["decisive"]["cfg"]["units"], rb["decisive"]["cfg"]["units"]
+    )
     A, B = dict(A, units=U), dict(B, units=U)
     ra, rb = run_batch([A, B], "end", fixed_size=True)
     sa, sb = rung_signed(ra), rung_signed(rb)
     if sa is None or sb is None or not sa < 0 < sb:
-        sys.exit(f"at --cross-units {U} the endpoints do not lie on opposite sides "
-                 f"(log2 ratios {sa} / {sb}); try another --cross-units")
-    s.log(f"\ncrossover at units={U} between\n"
-          f"  A (t=0, passify {2**-sa:.1f}x faster):     {describe(A)}\n"
-          f"  B (t=1, --no-passify {2**sb:.1f}x faster): {describe(B)}")
+        sys.exit(
+            f"at --cross-units {U} the endpoints do not lie on opposite sides "
+            f"(log2 ratios {sa} / {sb}); try another --cross-units"
+        )
+    s.log(
+        f"\ncrossover at units={U} between\n"
+        f"  A (t=0, passify {2**-sa:.1f}x faster):     {describe(A)}\n"
+        f"  B (t=1, --no-passify {2**sb:.1f}x faster): {describe(B)}"
+    )
 
     # 4. bisection (N-section with --jobs points per round)
     points = {0.0: ra, 1.0: rb}
@@ -462,7 +546,10 @@ def crossover(a, s, run_batch):
         n = max(1, a.jobs)
         ts = [lo + (hi - lo) * i / (n + 1) for i in range(1, n + 1)]
         cfgs = [dict(interp(A, B, t), units=U) for t in ts]
-        ends_k = (key(dict(interp(A, B, lo), units=U)), key(dict(interp(A, B, hi), units=U)))
+        ends_k = (
+            key(dict(interp(A, B, lo), units=U)),
+            key(dict(interp(A, B, hi), units=U)),
+        )
         if all(key(c) in ends_k for c in cfgs):
             s.log("interval is a single discrete step, stopping")
             break
@@ -476,24 +563,61 @@ def crossover(a, s, run_batch):
             if v0 < 0 <= v1:
                 lo, hi = t0, t1
                 break
-        s.log(f"round {rnd}: interval t in [{lo:.4f}, {hi:.4f}]  "
-              f"log2 ratio {rung_signed(points[lo]):+.2f} .. {rung_signed(points[hi]):+.2f}")
+        s.log(
+            f"round {rnd}: interval t in [{lo:.4f}, {hi:.4f}]  "
+            f"log2 ratio {rung_signed(points[lo]):+.2f} .. {rung_signed(points[hi]):+.2f}"
+        )
 
     # 5. report the path
     path = os.path.join(a.out, "crossover.csv")
     with open(path, "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["t", "units", "log2_tp_over_tn", "t_passify", "t_no_passify",
-                    "v_passify", "v_no_passify", "file", "genargs"])
+        w.writerow(
+            [
+                "t",
+                "units",
+                "log2_tp_over_tn",
+                "t_passify",
+                "t_no_passify",
+                "v_passify",
+                "v_no_passify",
+                "file",
+                "genargs",
+            ]
+        )
         for t in sorted(points):
             r, v = points[t], rung_signed(points[t])
             if r is None:
-                w.writerow([f"{t:.5f}", U, "", "", "", "", "", "", describe(dict(interp(A, B, t), units=U))])
+                w.writerow(
+                    [
+                        f"{t:.5f}",
+                        U,
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        describe(dict(interp(A, B, t), units=U)),
+                    ]
+                )
                 continue
-            w.writerow([f"{t:.5f}", U, "" if v is None else f"{v:.3f}", f"{r['t_passify']:.3f}",
-                        f"{r['t_no_passify']:.3f}", r["v_passify"], r["v_no_passify"], r["path"],
-                        describe(r["cfg"])])
-    print(f"\npath from A (t=0) to B (t=1) at units={U}, log2(t_passify / t_no_passify), * = timed out:")
+            w.writerow(
+                [
+                    f"{t:.5f}",
+                    U,
+                    "" if v is None else f"{v:.3f}",
+                    f"{r['t_passify']:.3f}",
+                    f"{r['t_no_passify']:.3f}",
+                    r["v_passify"],
+                    r["v_no_passify"],
+                    r["path"],
+                    describe(r["cfg"]),
+                ]
+            )
+    print(
+        f"\npath from A (t=0) to B (t=1) at units={U}, log2(t_passify / t_no_passify), * = timed out:"
+    )
     for t in sorted(points):
         r, v = points[t], rung_signed(points[t])
         if v is None:
@@ -501,10 +625,16 @@ def crossover(a, s, run_batch):
             continue
         sp = "*" if not branchrun.finished(r["v_passify"]) else " "
         sn = "*" if not branchrun.finished(r["v_no_passify"]) else " "
-        print(f"  t={t:.4f}  {v:+6.2f}  passify {r['t_passify']:6.2f}s{sp} no-passify {r['t_no_passify']:6.2f}s{sn}")
+        print(
+            f"  t={t:.4f}  {v:+6.2f}  passify {r['t_passify']:6.2f}s{sp} no-passify {r['t_no_passify']:6.2f}s{sn}"
+        )
     clo, chi = interp(A, B, lo), interp(A, B, hi)
-    diff = [f"{k}: {clo[k]} -> {chi[k]}" for k in SPACE if k != "units" and clo[k] != chi[k]]
-    print(f"final interval t in [{lo:.4f}, {hi:.4f}]; parameters that still differ: {', '.join(diff) or 'none'}")
+    diff = [
+        f"{k}: {clo[k]} -> {chi[k]}" for k in SPACE if k != "units" and clo[k] != chi[k]
+    ]
+    print(
+        f"final interval t in [{lo:.4f}, {hi:.4f}]; parameters that still differ: {', '.join(diff) or 'none'}"
+    )
     print(f"path written to {path}")
 
     # points on the path ranked by closeness to equal runtime; timeouts last
@@ -513,13 +643,20 @@ def crossover(a, s, run_batch):
         v = rung_signed(r)
         if v is None:
             continue
-        both = branchrun.finished(r["v_passify"]) and branchrun.finished(r["v_no_passify"])
+        both = branchrun.finished(r["v_passify"]) and branchrun.finished(
+            r["v_no_passify"]
+        )
         ranked.append(dict(r, score=-abs(v) if both else UNREACHED - abs(v)))
     return sorted(ranked, key=lambda r: -r["score"])
 
 
 # equal: how strongly each parameter gets picked for a nudge
-NUDGE_WEIGHT = {"units": 3, "gen_seed": 0.5, "coproc": 0.3, **{k: 2 for k in RATIO_KEYS}}
+NUDGE_WEIGHT = {
+    "units": 3,
+    "gen_seed": 0.5,
+    "coproc": 0.3,
+    **{k: 2 for k in RATIO_KEYS},
+}
 
 
 def equal_score(a, r):
@@ -556,7 +693,11 @@ def equal(a, s, run_batch):
     rng = s.rng
     deadline = time.time() + a.minutes * 60 if a.minutes else None
     limit = None if a.minutes else a.climb  # evaluations (re-measurements count too)
-    bounds = {k: (min(v), max(v)) for k, (_, v) in s.space.items() if not isinstance(v[0], bool)}
+    bounds = {
+        k: (min(v), max(v))
+        for k, (_, v) in s.space.items()
+        if not isinstance(v[0], bool)
+    }
     bounds["units"] = (1, max(max(a.ladder), bounds["units"][1]))
     keys = [k for k, (_, v) in s.space.items() if len(set(v)) > 1 or k == "units"]
     weights = [NUDGE_WEIGHT.get(k, 1) for k in keys]
@@ -604,20 +745,40 @@ def equal(a, s, run_batch):
         rs = run_batch(cfgs, phase, fixed_size=True)
         es = [equal_score(a, r) for r in rs]
         bar = max(bar, best["escore"] if best else -math.inf) - 0.3
-        again = [c for c, r, e in zip(cfgs, rs, es)
-                 if e is not None and e > bar and a.repeats > 1 and r.get("repeats", 1) < a.repeats]
+        again = [
+            c
+            for c, r, e in zip(cfgs, rs, es)
+            if e is not None
+            and e > bar
+            and a.repeats > 1
+            and r.get("repeats", 1) < a.repeats
+        ]
         if again:
-            redo = dict(zip(map(key, again), run_batch(again, "recheck", fixed_size=True, repeats=a.repeats)))
+            redo = dict(
+                zip(
+                    map(key, again),
+                    run_batch(again, "recheck", fixed_size=True, repeats=a.repeats),
+                )
+            )
             rs = [redo.get(key(c), r) for c, r in zip(cfgs, rs)]
-        return [dict(r, escore=equal_score(a, r)) for r in rs
-                if r is not None and equal_score(a, r) is not None]
+        return [
+            dict(r, escore=equal_score(a, r))
+            for r in rs
+            if r is not None and equal_score(a, r) is not None
+        ]
 
     def note(r):
         nonlocal best
-        if r and (not best or r["escore"] > best["escore"]) and r.get("repeats", 1) >= min(a.repeats, 2):
+        if (
+            r
+            and (not best or r["escore"] > best["escore"])
+            and r.get("repeats", 1) >= min(a.repeats, 2)
+        ):
             best = r
-            s.log(f"** best escore {r['escore']:+.3f}: passify {r['t_passify']:.3f}s  "
-                  f"no-passify {r['t_no_passify']:.3f}s  {describe(r['cfg'])}")
+            s.log(
+                f"** best escore {r['escore']:+.3f}: passify {r['t_passify']:.3f}s  "
+                f"no-passify {r['t_no_passify']:.3f}s  {describe(r['cfg'])}"
+            )
 
     def fresh():
         cfgs = [s.random_cfg() for _ in range(max(a.jobs * 2, 4))]
@@ -634,7 +795,9 @@ def equal(a, s, run_batch):
         """Bisection between a passify-wins and a no-passify-wins point; the
         endpoints are drawn with a preference for sizes near --target."""
         pts = [r for r in archive() if rung_signed(r) is not None]
-        near = lambda r: -abs(math.log2(max(r["t_passify"], r["t_no_passify"], FLOOR) / a.target))  # noqa: E731
+        near = lambda r: (
+            -abs(math.log2(max(r["t_passify"], r["t_no_passify"], FLOOR) / a.target))
+        )  # noqa: E731
         P = sorted((r for r in pts if rung_signed(r) < 0), key=near, reverse=True)
         N = sorted((r for r in pts if rung_signed(r) > 0), key=near, reverse=True)
         if not P or not N:
@@ -642,10 +805,17 @@ def equal(a, s, run_batch):
         pick = lambda xs: xs[min(len(xs) - 1, int(rng.expovariate(1 / 5)))]  # noqa: E731
         A, B = dict(pick(P)["cfg"]), dict(pick(N)["cfg"])
         pin = A if rng.random() < 0.5 else B
-        A, B = dict(A, **{k: pin[k] for k in PINNED}), dict(B, **{k: pin[k] for k in PINNED})
+        A, B = (
+            dict(A, **{k: pin[k] for k in PINNED}),
+            dict(B, **{k: pin[k] for k in PINNED}),
+        )
         ends = measure([A, B], "bisect")
-        if len(ends) < 2 or not (rung_signed(ends[0]) or 0) < 0 < (rung_signed(ends[1]) or 0):
-            s.log("bisect: endpoints no longer on opposite sides after pinning gen_seed/coproc")
+        if len(ends) < 2 or not (rung_signed(ends[0]) or 0) < 0 < (
+            rung_signed(ends[1]) or 0
+        ):
+            s.log(
+                "bisect: endpoints no longer on opposite sides after pinning gen_seed/coproc"
+            )
             return max(ends, key=lambda r: r["escore"], default=None)
         s.log(f"bisect between\n  A {describe(A)}\n  B {describe(B)}")
         lo, hi, found = 0.0, 1.0, list(ends)
@@ -653,11 +823,18 @@ def equal(a, s, run_batch):
             n = max(1, a.jobs)
             ts = [lo + (hi - lo) * i / (n + 1) for i in range(1, n + 1)]
             cfgs = [lerp(A, B, t) for t in ts]
-            if len({key(c) for c in cfgs} | {key(lerp(A, B, lo)), key(lerp(A, B, hi))}) <= 2:
+            if (
+                len({key(c) for c in cfgs} | {key(lerp(A, B, lo)), key(lerp(A, B, hi))})
+                <= 2
+            ):
                 break  # a single discrete step left
             rs = {key(r["cfg"]): r for r in measure(cfgs, "bisect")}
             found += rs.values()
-            seq = [(lo, -1.0)] + [(t, rung_signed(rs.get(key(c)))) for t, c in zip(ts, cfgs)] + [(hi, 1.0)]
+            seq = (
+                [(lo, -1.0)]
+                + [(t, rung_signed(rs.get(key(c)))) for t, c in zip(ts, cfgs)]
+                + [(hi, 1.0)]
+            )
             seq = [(t, v) for t, v in seq if v is not None]
             for (t0, v0), (t1, v1) in zip(seq, seq[1:]):
                 if v0 < 0 <= v1:
@@ -668,8 +845,11 @@ def equal(a, s, run_batch):
     def refine(cur):
         sigma, stale = a.sigma, 0
         while stale < a.patience and not out_of_time() and cur["escore"] < -a.good:
-            rs = measure([nudge(cur["cfg"], sigma) for _ in range(max(1, a.jobs))],
-                         "refine", cur["escore"])
+            rs = measure(
+                [nudge(cur["cfg"], sigma) for _ in range(max(1, a.jobs))],
+                "refine",
+                cur["escore"],
+            )
             b = max(rs, key=lambda r: r["escore"], default=None)
             note(b)
             if b and b["escore"] > cur["escore"]:
@@ -682,7 +862,13 @@ def equal(a, s, run_batch):
         return cur
 
     if a.start:
-        note(max(measure([from_args(a.start)], "start"), key=lambda r: r["escore"], default=None))
+        note(
+            max(
+                measure([from_args(a.start)], "start"),
+                key=lambda r: r["escore"],
+                default=None,
+            )
+        )
     # initial pool of shapes (also the data the first bisections draw from)
     run_batch([s.random_cfg() for _ in range(a.samples)], "random")
     restart = 0
@@ -700,11 +886,13 @@ def equal(a, s, run_batch):
             cur = fresh()
         if cur is None:
             continue
-        s.log(f"\n== restart {restart} ({kind}): escore {cur['escore']:+.2f}  passify "
-              f"{cur['t_passify']:.2f}s  no-passify {cur['t_no_passify']:.2f}s  {describe(cur['cfg'])}")
+        s.log(
+            f"\n== restart {restart} ({kind}): escore {cur['escore']:+.2f}  passify "
+            f"{cur['t_passify']:.2f}s  no-passify {cur['t_no_passify']:.2f}s  {describe(cur['cfg'])}"
+        )
         note(cur)
         refine(cur)
-    return sorted(archive(), key=lambda r: (-r["escore"]))
+    return sorted(archive(), key=lambda r: -r["escore"])
 
 
 def sobol(a, s, run_batch):
@@ -713,7 +901,9 @@ def sobol(a, s, run_batch):
     try:
         from scipy.stats import qmc
     except ImportError:
-        sys.exit("--objective sobol needs scipy: uv run branchsearch.py ... (see branchsearch.py.lock)")
+        sys.exit(
+            "--objective sobol needs scipy: uv run branchsearch.py ... (see branchsearch.py.lock)"
+        )
     keys = [k for k, (_, v) in s.space.items() if k != "units" and len(set(v)) > 1]
     m = math.ceil(math.log2(max(1, a.samples)))
     pts = qmc.Sobol(len(keys), scramble=True, seed=a.search_seed).random_base2(m)
@@ -728,64 +918,162 @@ def sobol(a, s, run_batch):
             else:
                 cfg[k] = vals[min(len(vals) - 1, int(u * len(vals)))]
         cfgs.append(repair(cfg))
-    s.log(f"sobol: {len(cfgs)} shapes over {', '.join(keys)}; ladder {','.join(map(str, a.ladder))}")
+    s.log(
+        f"sobol: {len(cfgs)} shapes over {', '.join(keys)}; ladder {','.join(map(str, a.ladder))}"
+    )
     run_batch(cfgs, "sobol")
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("caesar")
-    ap.add_argument("--samples", type=int, default=40, help="random configs to evaluate (default 40)")
-    ap.add_argument("--climb", type=int, default=40, help="hill-climbing steps afterwards (default 40)")
-    ap.add_argument("--objective", choices=["no-passify", "passify", "balanced", "crossover", "equal", "sobol"],
-                    default="no-passify",
-                    help="which mode should win; balanced: both slow and about equal (hill climbing); "
-                         "crossover: bisect between a passify-wins and a no-passify-wins shape; "
-                         "equal: long search for equal times near --target; "
-                         "sobol: Sobol-sampled shapes, each grown along the ladder (default: no-passify)")
-    ap.add_argument("--end-passify", metavar="ARGS",
-                    help="crossover: branchgen args of a shape where passify wins (default: best of --samples)")
-    ap.add_argument("--end-no-passify", metavar="ARGS",
-                    help="crossover: branchgen args of a shape where --no-passify wins (default: best of --samples)")
-    ap.add_argument("--rounds", type=int, default=8, help="crossover: bisection rounds (default 8)")
-    ap.add_argument("--minutes", type=float, default=None,
-                    help="equal: stop after this many minutes (instead of / as well as --climb evaluations)")
-    ap.add_argument("--band", type=float, default=1.5,
-                    help="equal: no penalty while the slower mode takes --target / band .. --target * band")
-    ap.add_argument("--repeats", type=int, default=3,
-                    help="equal: runs per mode (median) when re-measuring a candidate for the best")
-    ap.add_argument("--patience", type=int, default=25,
-                    help="equal: rounds without improvement before restarting elsewhere")
-    ap.add_argument("--good", type=float, default=0.05,
-                    help="equal: stop refining a point once its score is within this of 0 (about "
-                         "measurement noise; 0.05 = 3.5%% apart) and look elsewhere")
-    ap.add_argument("--sigma", type=float, default=0.15,
-                    help="equal: initial step size (fraction of a ratio's range; log-scale for units)")
-    ap.add_argument("--cross-units", type=int, default=None,
-                    help="crossover: --units for every point on the path (default: from the endpoints' ladders)")
-    ap.add_argument("--ladder", type=branchrun.ints, default=None,
-                    help=f"balanced/crossover/sobol: --units values tried per shape, smallest first "
-                         f"(default {','.join(map(str, LADDER))}, ~sqrt(2) steps; sobol: without the 1)")
-    ap.add_argument("--target", type=float, default=None,
-                    help="balanced/crossover: stop growing a shape once a mode takes this long (default --timeout / 3)")
-    ap.add_argument("--timeout", type=int, default=20, help="caesar --timeout per run (default 20)")
-    ap.add_argument("--mem", type=int, default=None,
-                    help="caesar --mem (MB) per run (caesar's default: 8192). --no-passify typically "
-                         "fails by exhausting memory, so with --jobs keep jobs x mem below the RAM")
-    ap.add_argument("--jobs", "-j", type=int, default=1,
-                    help="configs evaluated in parallel (default 1). caesar uses one core per run, so "
-                         "up to the number of *physical* cores minus one; --confirm always runs serially")
-    ap.add_argument("--max-assigns", type=int, default=3000,
-                    help="skip programs with more assignments than this (default 3000)")
-    ap.add_argument("--search-seed", type=int, default=0, help="RNG seed of the search itself")
-    ap.add_argument("--start", help='branchgen args to start from, e.g. "-u 20 -k 4 -r 1 -d 3 --const-ratio 0.5"')
-    ap.add_argument("--space", action="append", default=[], metavar="KEY=V1,V2,...",
-                    help="override the candidate values of one parameter")
-    ap.add_argument("--confirm", type=int, default=0, metavar="K",
-                    help="re-measure the K best configs with hyperfine across --z3-seeds")
+    ap.add_argument(
+        "--samples",
+        type=int,
+        default=40,
+        help="random configs to evaluate (default 40)",
+    )
+    ap.add_argument(
+        "--climb",
+        type=int,
+        default=40,
+        help="hill-climbing steps afterwards (default 40)",
+    )
+    ap.add_argument(
+        "--objective",
+        choices=["no-passify", "passify", "balanced", "crossover", "equal", "sobol"],
+        default="no-passify",
+        help="which mode should win; balanced: both slow and about equal (hill climbing); "
+        "crossover: bisect between a passify-wins and a no-passify-wins shape; "
+        "equal: long search for equal times near --target; "
+        "sobol: Sobol-sampled shapes, each grown along the ladder (default: no-passify)",
+    )
+    ap.add_argument(
+        "--end-passify",
+        metavar="ARGS",
+        help="crossover: branchgen args of a shape where passify wins (default: best of --samples)",
+    )
+    ap.add_argument(
+        "--end-no-passify",
+        metavar="ARGS",
+        help="crossover: branchgen args of a shape where --no-passify wins (default: best of --samples)",
+    )
+    ap.add_argument(
+        "--rounds", type=int, default=8, help="crossover: bisection rounds (default 8)"
+    )
+    ap.add_argument(
+        "--minutes",
+        type=float,
+        default=None,
+        help="equal: stop after this many minutes (instead of / as well as --climb evaluations)",
+    )
+    ap.add_argument(
+        "--band",
+        type=float,
+        default=1.5,
+        help="equal: no penalty while the slower mode takes --target / band .. --target * band",
+    )
+    ap.add_argument(
+        "--repeats",
+        type=int,
+        default=3,
+        help="equal: runs per mode (median) when re-measuring a candidate for the best",
+    )
+    ap.add_argument(
+        "--patience",
+        type=int,
+        default=25,
+        help="equal: rounds without improvement before restarting elsewhere",
+    )
+    ap.add_argument(
+        "--good",
+        type=float,
+        default=0.05,
+        help="equal: stop refining a point once its score is within this of 0 (about "
+        "measurement noise; 0.05 = 3.5%% apart) and look elsewhere",
+    )
+    ap.add_argument(
+        "--sigma",
+        type=float,
+        default=0.15,
+        help="equal: initial step size (fraction of a ratio's range; log-scale for units)",
+    )
+    ap.add_argument(
+        "--cross-units",
+        type=int,
+        default=None,
+        help="crossover: --units for every point on the path (default: from the endpoints' ladders)",
+    )
+    ap.add_argument(
+        "--ladder",
+        type=branchrun.ints,
+        default=None,
+        help=f"balanced/crossover/sobol: --units values tried per shape, smallest first "
+        f"(default {','.join(map(str, LADDER))}, ~sqrt(2) steps; sobol: without the 1)",
+    )
+    ap.add_argument(
+        "--target",
+        type=float,
+        default=None,
+        help="balanced/crossover: stop growing a shape once a mode takes this long (default --timeout / 3)",
+    )
+    ap.add_argument(
+        "--timeout", type=int, default=20, help="caesar --timeout per run (default 20)"
+    )
+    ap.add_argument(
+        "--mem",
+        type=int,
+        default=None,
+        help="caesar --mem (MB) per run (caesar's default: 8192). --no-passify typically "
+        "fails by exhausting memory, so with --jobs keep jobs x mem below the RAM",
+    )
+    ap.add_argument(
+        "--jobs",
+        "-j",
+        type=int,
+        default=1,
+        help="configs evaluated in parallel (default 1). caesar uses one core per run, so "
+        "up to the number of *physical* cores minus one; --confirm always runs serially",
+    )
+    ap.add_argument(
+        "--max-assigns",
+        type=int,
+        default=3000,
+        help="skip programs with more assignments than this (default 3000)",
+    )
+    ap.add_argument(
+        "--search-seed", type=int, default=0, help="RNG seed of the search itself"
+    )
+    ap.add_argument(
+        "--start",
+        help='branchgen args to start from, e.g. "-u 20 -k 4 -r 1 -d 3 --const-ratio 0.5"',
+    )
+    ap.add_argument(
+        "--space",
+        action="append",
+        default=[],
+        metavar="KEY=V1,V2,...",
+        help="override the candidate values of one parameter",
+    )
+    ap.add_argument(
+        "--confirm",
+        type=int,
+        default=0,
+        metavar="K",
+        help="re-measure the K best configs with hyperfine across --z3-seeds",
+    )
     ap.add_argument("--z3-seeds", type=branchrun.ints, default=[1, 2, 3])
-    ap.add_argument("--hyperfine", type=int, default=5, help="hyperfine runs per (mode, z3 seed) for --confirm")
-    ap.add_argument("--top", type=int, default=10, help="how many configs to list at the end")
+    ap.add_argument(
+        "--hyperfine",
+        type=int,
+        default=5,
+        help="hyperfine runs per (mode, z3 seed) for --confirm",
+    )
+    ap.add_argument(
+        "--top", type=int, default=10, help="how many configs to list at the end"
+    )
     ap.add_argument("--out", default="branch-search")
     a = ap.parse_args()
 
@@ -800,7 +1088,9 @@ def main():
             sys.exit(f"unknown parameter {k}; known: {', '.join(SPACE)}")
         space[k] = (SPACE[k][0], [parse_value(v) for v in vals.split(",")])
     if a.confirm and not __import__("shutil").which("hyperfine"):
-        sys.exit("--confirm needs hyperfine on PATH; try: nix shell nixpkgs#hyperfine -c python3 branchsearch.py ...")
+        sys.exit(
+            "--confirm needs hyperfine on PATH; try: nix shell nixpkgs#hyperfine -c python3 branchsearch.py ..."
+        )
 
     if a.target is None:
         a.target = a.timeout / 3
@@ -817,7 +1107,9 @@ def main():
         for c in cfgs:
             uniq.setdefault(key(c) if fixed_size else s.eval_key(c), c)
         if fixed_size:
-            res = dict(zip(uniq, ex.map(lambda c: s.run_cfg(c, phase, repeats), uniq.values())))
+            res = dict(
+                zip(uniq, ex.map(lambda c: s.run_cfg(c, phase, repeats), uniq.values()))
+            )
             return [res[key(c)] for c in cfgs]
         res = dict(zip(uniq, ex.map(lambda c: s.evaluate(c, phase), uniq.values())))
         return [res[s.eval_key(c)] for c in cfgs]
@@ -846,8 +1138,11 @@ def main():
                 continue
             # one round: --jobs mutations of the current best in parallel, move
             # to the best of them; >= lets the climb drift across plateaus
-            rs = [r for r in run_batch([s.mutate(cur[0]["cfg"]) for _ in range(n)], "climb")
-                  if r and not r["excluded"]]
+            rs = [
+                r
+                for r in run_batch([s.mutate(cur[0]["cfg"]) for _ in range(n)], "climb")
+                if r and not r["excluded"]
+            ]
             if rs:
                 b = max(rs, key=lambda r: r["score"])
                 if b["score"] >= cur[0]["score"]:
@@ -857,7 +1152,9 @@ def main():
         ex.shutdown(wait=False, cancel_futures=True)
         if a.objective == "equal":
             rs = [dict(r, score=equal_score(a, r)) for r in s.cache.values() if r]
-            cross_top = sorted((r for r in rs if r["score"] is not None), key=lambda r: -r["score"])
+            cross_top = sorted(
+                (r for r in rs if r["score"] is not None), key=lambda r: -r["score"]
+            )
     except _Done:
         ex.shutdown()
     else:
@@ -867,64 +1164,126 @@ def main():
         with s.lock:
             shapes = [r for r in s.shapes.values() if r]
         known = [r for r in shapes if r.get("signed") is not None]
-        print(f"\nsobol: {len(s.shapes)} shapes measured, {sum(r['reached'] for r in shapes)} reached "
-              f"--target {a.target:g}s; winner known for {len(known)}, passify faster in "
-              f"{sum(r['signed'] < 0 for r in known)}")
+        print(
+            f"\nsobol: {len(s.shapes)} shapes measured, {sum(r['reached'] for r in shapes)} reached "
+            f"--target {a.target:g}s; winner known for {len(known)}, passify faster in "
+            f"{sum(r['signed'] < 0 for r in known)}"
+        )
         print(f"all evaluations (every ladder rung): {s.csv_path}", flush=True)
         return
 
     top = s.best(a.top)
     if cross_top is not None and a.objective == "equal":
-        top = cross_top[:a.top]
-        print(f"\ntop {len(top)} programs closest to equal runtime around {a.target:g}s (score = "
-              f"-(|log2 time ratio| + log2 distance outside the band {a.target / a.band:.2f}"
-              f"..{a.target * a.band:.2f}s), 0 = equal; repeats = runs per mode, median):")
+        top = cross_top[: a.top]
+        print(
+            f"\ntop {len(top)} programs closest to equal runtime around {a.target:g}s (score = "
+            f"-(|log2 time ratio| + log2 distance outside the band {a.target / a.band:.2f}"
+            f"..{a.target * a.band:.2f}s), 0 = equal; repeats = runs per mode, median):"
+        )
         for r in top:
-            print(f"  {r['score']:+6.3f} x{r.get('repeats', 1)} passify {r['t_passify']:6.3f}s  "
-                  f"no-passify {r['t_no_passify']:6.3f}s  {describe(r['cfg'])}")
+            print(
+                f"  {r['score']:+6.3f} x{r.get('repeats', 1)} passify {r['t_passify']:6.3f}s  "
+                f"no-passify {r['t_no_passify']:6.3f}s  {describe(r['cfg'])}"
+            )
         fams = {}
         for r in cross_top:  # best first, so the first of each family is its best
             fams.setdefault(family(r["cfg"]), r)
-        fam = list(fams.values())[:a.top]
-        print(f"\nbest program of each of the top {len(fam)} families (same integer parameters, "
-              f"gen_seed and coproc; only ratios and units differ within one):")
+        fam = list(fams.values())[: a.top]
+        print(
+            f"\nbest program of each of the top {len(fam)} families (same integer parameters, "
+            f"gen_seed and coproc; only ratios and units differ within one):"
+        )
         for r in fam:
-            print(f"  {r['score']:+6.3f} x{r.get('repeats', 1)} passify {r['t_passify']:6.3f}s  "
-                  f"no-passify {r['t_no_passify']:6.3f}s  {describe(r['cfg'])}")
+            print(
+                f"  {r['score']:+6.3f} x{r.get('repeats', 1)} passify {r['t_passify']:6.3f}s  "
+                f"no-passify {r['t_no_passify']:6.3f}s  {describe(r['cfg'])}"
+            )
         with open(os.path.join(a.out, "equal-top.csv"), "w", newline="") as fh:
             w = csv.writer(fh)
-            w.writerow(["score", "repeats", "t_passify", "t_no_passify", "family_best", "file", "genargs"])
+            w.writerow(
+                [
+                    "score",
+                    "repeats",
+                    "t_passify",
+                    "t_no_passify",
+                    "family_best",
+                    "file",
+                    "genargs",
+                ]
+            )
             best_of = {id(r) for r in fams.values()}
-            for r in cross_top[:max(a.top, 200)]:
-                w.writerow([f"{r['score']:.4f}", r.get("repeats", 1), f"{r['t_passify']:.3f}",
-                            f"{r['t_no_passify']:.3f}", id(r) in best_of, r["path"], describe(r["cfg"])])
+            for r in cross_top[: max(a.top, 200)]:
+                w.writerow(
+                    [
+                        f"{r['score']:.4f}",
+                        r.get("repeats", 1),
+                        f"{r['t_passify']:.3f}",
+                        f"{r['t_no_passify']:.3f}",
+                        id(r) in best_of,
+                        r["path"],
+                        describe(r["cfg"]),
+                    ]
+                )
     elif cross_top is not None:
-        top = cross_top[:a.top]
-        print(f"\ntop {len(top)} points on the path, closest to equal runtime "
-              f"(score = -|log2 time ratio|, 0 = equal; * = a run timed out):")
+        top = cross_top[: a.top]
+        print(
+            f"\ntop {len(top)} points on the path, closest to equal runtime "
+            f"(score = -|log2 time ratio|, 0 = equal; * = a run timed out):"
+        )
     elif s.laddered():
-        print(f"\ntop {len(top)} shapes, at the size where the slower mode first took >= {a.target:g}s "
-              f"(score = -|log2 time ratio|, 0 = equal; <= {UNREACHED:g}: target not reached):")
+        print(
+            f"\ntop {len(top)} shapes, at the size where the slower mode first took >= {a.target:g}s "
+            f"(score = -|log2 time ratio|, 0 = equal; <= {UNREACHED:g}: target not reached):"
+        )
     else:
         winner = "--no-passify" if a.objective == "no-passify" else "passify"
-        print(f"\ntop {len(top)} configs where {winner} wins most (score = log2 speedup; * = lower bound, a run timed out):")
-    for r in (top if a.objective != "equal" else []):  # equal printed its own list
-        star = " " if branchrun.finished(r["v_passify"]) and branchrun.finished(r["v_no_passify"]) else "*"
-        print(f"  {r['score']:+6.2f}{star} passify {r['t_passify']:6.2f}s  no-passify {r['t_no_passify']:6.2f}s"
-              f"  {describe(r['cfg'])}")
+        print(
+            f"\ntop {len(top)} configs where {winner} wins most (score = log2 speedup; * = lower bound, a run timed out):"
+        )
+    for r in top if a.objective != "equal" else []:  # equal printed its own list
+        star = (
+            " "
+            if branchrun.finished(r["v_passify"])
+            and branchrun.finished(r["v_no_passify"])
+            else "*"
+        )
+        print(
+            f"  {r['score']:+6.2f}{star} passify {r['t_passify']:6.2f}s  no-passify {r['t_no_passify']:6.2f}s"
+            f"  {describe(r['cfg'])}"
+        )
     print(f"all evaluations: {s.csv_path}", flush=True)
 
     if a.confirm and top:
-        print(f"\nconfirming top {min(a.confirm, len(top))} with hyperfine ({a.hyperfine} runs x z3 seeds {a.z3_seeds}):", flush=True)
+        print(
+            f"\nconfirming top {min(a.confirm, len(top))} with hyperfine ({a.hyperfine} runs x z3 seeds {a.z3_seeds}):",
+            flush=True,
+        )
         conf_csv = os.path.join(a.out, "confirm.csv")
-        for r in top[:a.confirm]:
+        for r in top[: a.confirm]:
             subprocess.run(
-                [sys.executable, os.path.join(HERE, "branchrun.py"), a.caesar,
-                 "--timeout", str(a.timeout), "--hyperfine", str(a.hyperfine),
-                 *(["--mem", str(a.mem)] if a.mem else []),
-                 "--z3-seeds", ",".join(map(str, a.z3_seeds)), "--out", a.out, "--csv", conf_csv,
-                 "--ratios", str(r["cfg"]["branch_ratio"]), "--depths", str(r["cfg"]["depth"]),
-                 "--gen-seeds", str(r["cfg"]["gen_seed"]), "--"]
+                [
+                    sys.executable,
+                    os.path.join(HERE, "branchrun.py"),
+                    a.caesar,
+                    "--timeout",
+                    str(a.timeout),
+                    "--hyperfine",
+                    str(a.hyperfine),
+                    *(["--mem", str(a.mem)] if a.mem else []),
+                    "--z3-seeds",
+                    ",".join(map(str, a.z3_seeds)),
+                    "--out",
+                    a.out,
+                    "--csv",
+                    conf_csv,
+                    "--ratios",
+                    str(r["cfg"]["branch_ratio"]),
+                    "--depths",
+                    str(r["cfg"]["depth"]),
+                    "--gen-seeds",
+                    str(r["cfg"]["gen_seed"]),
+                    "--",
+                ]
                 # branchrun sets these three itself from --ratios/--depths/--gen-seeds
                 + to_args(r["cfg"], skip=("branch_ratio", "depth", "gen_seed")),
                 check=False,
