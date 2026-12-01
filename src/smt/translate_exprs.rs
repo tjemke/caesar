@@ -177,7 +177,9 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
 
         if is_expr_worth_caching(expr) {
             if let Some(res) = self.cache.get(expr) {
-                return res.clone().into_bool().unwrap();
+                // The cache holds translations before literal wrapping.
+                let res = res.clone().into_bool().unwrap();
+                return self.wrap_if_literal(expr, res);
             }
         }
 
@@ -288,7 +290,9 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         if is_expr_worth_caching(expr) {
             if let Some(res) = self.cache.get(expr) {
                 tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
-                return res.clone().into_int().unwrap();
+                // The cache holds translations before literal wrapping.
+                let res = res.clone().into_int().unwrap();
+                return self.wrap_if_literal(expr, res);
             }
         }
 
@@ -348,7 +352,9 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         if is_expr_worth_caching(expr) {
             if let Some(res) = self.cache.get(expr) {
                 tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
-                return res.clone().into_uint().unwrap();
+                // The cache holds translations before literal wrapping.
+                let res = res.clone().into_uint().unwrap();
+                return self.wrap_if_literal(expr, res);
             }
         }
 
@@ -403,7 +409,9 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         if is_expr_worth_caching(expr) {
             if let Some(res) = self.cache.get(expr) {
                 tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
-                return res.clone().into_real().unwrap();
+                // The cache holds translations before literal wrapping.
+                let res = res.clone().into_real().unwrap();
+                return self.wrap_if_literal(expr, res);
             }
         }
 
@@ -471,7 +479,9 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         if is_expr_worth_caching(expr) {
             if let Some(res) = self.cache.get(expr) {
                 tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
-                return res.clone().into_ureal().unwrap();
+                // The cache holds translations before literal wrapping.
+                let res = res.clone().into_ureal().unwrap();
+                return self.wrap_if_literal(expr, res);
             }
         }
 
@@ -641,7 +651,9 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
         if is_expr_worth_caching(expr) {
             if let Some(res) = self.cache.get(expr) {
                 tracing::trace!(ref_count = Shared::ref_count(expr), "uncaching expr");
-                return res.clone().into_uninterpreted().unwrap();
+                // The cache holds translations before literal wrapping.
+                let res = res.clone().into_uninterpreted().unwrap();
+                return self.wrap_if_literal(expr, res);
             }
         }
 
@@ -808,8 +820,11 @@ impl<'smt, 'ctx> TranslateExprs<'smt, 'ctx> {
     }
 }
 
+/// Cache translations of shared expressions. Otherwise, a shared expression
+/// is translated once per occurrence, which takes exponential time for
+/// verification conditions whose expansion is exponentially larger.
 fn is_expr_worth_caching(expr: &Expr) -> bool {
-    Shared::ref_count(expr) > 2
+    Shared::ref_count(expr) > 1
 }
 
 struct TranslateCache<'ctx> {
@@ -849,3 +864,78 @@ impl<'ctx> TranslateCache<'ctx> {
 }
 
 type CacheExpr = RefEqShared<ExprData>;
+
+#[cfg(test)]
+mod test {
+    use z3::{Config, Context};
+
+    use crate::{
+        ast::{
+            visit::shared_test::shared_chain, DeclKind, DeclRef, ExprBuilder, Span, TyKind,
+            VarDecl, VarKind,
+        },
+        smt::{
+            funcs::fuel::literals::LiteralExprSet,
+            funcs::{axiomatic::AxiomaticFunctionEncoder, FunctionEncoder},
+            DepConfig, SmtCtx,
+        },
+        tyctx::TyCtx,
+    };
+
+    use super::TranslateExprs;
+
+    /// A literal expression is wrapped every time it is translated, also when
+    /// its translation is cached.
+    #[test]
+    fn test_cached_translation_is_lit_wrapped() {
+        let ctx = Context::new(&Config::default());
+        let tcx = TyCtx::new(TyKind::EUReal);
+        let mut smt_ctx = SmtCtx::new(
+            &ctx,
+            &tcx,
+            AxiomaticFunctionEncoder::default().into_boxed(),
+            DepConfig::All,
+        );
+        smt_ctx.lit_wrap = true;
+        let mut translate = TranslateExprs::new(&smt_ctx);
+
+        let one = ExprBuilder::new(Span::dummy_span()).bool_lit(true);
+        // more references, so that the translation is cached
+        let _uses = [one.clone(), one.clone(), one.clone()];
+        let mut literals = LiteralExprSet::default();
+        literals.insert(one.clone());
+        translate.set_literal_exprs(literals);
+
+        let first = translate.t_bool(&one).to_string();
+        let second = translate.t_bool(&one).to_string();
+        assert!(first.contains("$Lit"), "not wrapped: {first}");
+        assert_eq!(first, second);
+    }
+
+    /// Shared expressions are translated once.
+    #[test]
+    fn test_shared_translated_once() {
+        let ctx = Context::new(&Config::default());
+        let tcx = TyCtx::new(TyKind::EUReal);
+        let (x, y, chain) = shared_chain(16);
+        for name in [x, y] {
+            tcx.declare(DeclKind::VarDecl(DeclRef::new(VarDecl {
+                name,
+                ty: TyKind::UInt,
+                kind: VarKind::Input,
+                span: Span::dummy_span(),
+                created_from: None,
+            })));
+        }
+        let smt_ctx = SmtCtx::new(
+            &ctx,
+            &tcx,
+            AxiomaticFunctionEncoder::default().into_boxed(),
+            DepConfig::All,
+        );
+        let mut translate = TranslateExprs::new(&smt_ctx);
+        translate.t_uint(&chain);
+        // Each of the 16 steps creates shared sums.
+        assert!(translate.cache.cache.last().unwrap().len() >= 16);
+    }
+}

@@ -7,16 +7,33 @@ use num::Zero;
 
 use crate::ast::{
     util::{is_bot_lit, is_top_lit},
-    visit::{walk_expr, VisitorMut},
+    visit::{walk_expr, SharedRewriteCache, VisitorMut},
     BinOpKind, Expr, ExprBuilder, ExprKind, Span, TyKind, UnOpKind,
 };
 
-pub struct Relational;
+/// The relational optimization.
+///
+/// Shared expressions are rewritten once and stay shared.
+#[derive(Default)]
+pub struct Relational {
+    cache: SharedRewriteCache,
+}
 
 impl VisitorMut for Relational {
     type Err = ();
 
     fn visit_expr(&mut self, expr: &mut Expr) -> Result<(), Self::Err> {
+        let Some(pending) = self.cache.start(expr) else {
+            return Ok(());
+        };
+        self.visit_expr_uncached(expr)?;
+        self.cache.finish(pending, expr);
+        Ok(())
+    }
+}
+
+impl Relational {
+    fn visit_expr_uncached(&mut self, expr: &mut Expr) -> Result<(), ()> {
         // The lattice rewrites below require EUReal operands.
         if let ExprKind::Binary(_, lhs, _) = &expr.kind {
             if lhs.ty.as_ref() != Some(&TyKind::EUReal) {
@@ -144,15 +161,41 @@ fn relational_leq(span: Span, lower: &Expr, upper: &Expr) -> Expr {
 
 #[cfg(test)]
 mod test {
-    use crate::{ast::visit::VisitorMut, fuzz_expr_opt_test};
+    use crate::{
+        ast::visit::{
+            shared_test::{num_distinct_nodes, shared_lattice_contexts, unshare},
+            VisitorMut,
+        },
+        fuzz_expr_opt_test,
+    };
 
     use super::Relational;
 
     #[test]
     fn fuzz_relational() {
         fuzz_expr_opt_test!(|mut expr| {
-            Relational.visit_expr(&mut expr).unwrap();
+            Relational::default().visit_expr(&mut expr).unwrap();
             expr
         });
+    }
+
+    /// Shared expressions are rewritten exactly as without sharing.
+    #[test]
+    fn test_shared_same_as_unshared() {
+        let expr = shared_lattice_contexts(2);
+        let mut shared = expr.clone();
+        Relational::default().visit_expr(&mut shared).unwrap();
+        let mut tree = unshare(&expr);
+        Relational::default().visit_expr(&mut tree).unwrap();
+        assert_eq!(shared.to_string(), tree.to_string());
+    }
+
+    /// Shared expressions stay shared.
+    #[test]
+    fn test_shared_stays_shared() {
+        let mut expr = shared_lattice_contexts(16);
+        let before = num_distinct_nodes(&expr);
+        Relational::default().visit_expr(&mut expr).unwrap();
+        assert!(num_distinct_nodes(&expr) <= 3 * before);
     }
 }

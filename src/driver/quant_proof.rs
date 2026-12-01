@@ -6,8 +6,9 @@ use z3::{Config, Context};
 
 use crate::{
     ast::{
-        stats::StatsVisitor, visit::VisitorMut, BinOpKind, Direction, Expr, ExprBuilder, Span,
-        TyKind, UnOpKind,
+        stats::StatsVisitor,
+        visit::{Visitor, VisitorMut},
+        BinOpKind, Direction, Expr, ExprBuilder, Span, TyKind, UnOpKind,
     },
     depgraph::Dependencies,
     driver::{commands::verify::VerifyCommand, error::CaesarError, item::SourceUnitName},
@@ -112,9 +113,9 @@ impl QuantVcProveTask {
     }
 
     /// Trace some statistics about this vc expression.
-    pub fn trace_expr_stats(&mut self) {
+    pub fn trace_expr_stats(&self) {
         let mut stats = StatsVisitor::default();
-        stats.visit_expr(&mut self.expr).unwrap();
+        Visitor::visit_expr(&mut stats, &self.expr).unwrap();
         let stats = stats.stats;
         tracing::info!(
             num_exprs = stats.num_exprs,
@@ -163,21 +164,21 @@ pub struct BoolVcProveTask {
 impl BoolVcProveTask {
     /// Removing parentheses before optimizations.
     pub fn remove_parens(&mut self) {
-        RemoveParens.visit_expr(&mut self.vc).unwrap();
+        RemoveParens::default().visit_expr(&mut self.vc).unwrap();
     }
 
     /// Apply the "boolify" optimization.
     pub fn opt_boolify(&mut self) {
         let span = info_span!("boolify");
         let _entered = span.enter();
-        (Boolify {}).visit_expr(&mut self.vc).unwrap();
+        Boolify::default().visit_expr(&mut self.vc).unwrap();
     }
 
     /// Apply the "relational" optimization.
     pub fn opt_relational(&mut self) {
         let span = info_span!("relationalize");
         let _entered = span.enter();
-        (Relational {}).visit_expr(&mut self.vc).unwrap();
+        Relational::default().visit_expr(&mut self.vc).unwrap();
     }
 
     /// Print the theorem to prove.

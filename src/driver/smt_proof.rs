@@ -270,15 +270,14 @@ pub struct SmtVcProveTask<'ctx> {
 impl<'ctx> SmtVcProveTask<'ctx> {
     /// Create a new SMT verification condition proof task.
     pub fn translate<'smt>(
-        mut task: BoolVcProveTask,
+        task: BoolVcProveTask,
         translate: &mut TranslateExprs<'smt, 'ctx>,
     ) -> SmtVcProveTask<'ctx> {
         let span = info_span!("translation to Z3");
         let _entered = span.enter();
 
         if translate.ctx.lit_wrap {
-            let literal_exprs =
-                LiteralExprCollector::new(translate.ctx).collect_literals(&mut task.vc);
+            let literal_exprs = LiteralExprCollector::new(translate.ctx).collect_literals(&task.vc);
             translate.set_literal_exprs(literal_exprs);
         }
 
