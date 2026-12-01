@@ -97,6 +97,29 @@ Score, depending on --objective:
               has the values actually run. A prefix of the run (Ctrl-C) is
               still a balanced sample, as points are evaluated in order.
               Needs scipy (uv run branchsearch.py ... uses the lockfile).
+              Sampling refinements (sobol only):
+                * gen_seed is not sampled from its list: every point gets
+                  its own seed (search_seed * 10^6 + point index), so shapes
+                  share no program skeletons, and another --search-seed
+                  gives a disjoint set (use one as a holdout).
+                * --skip-trivial P,S: rungs with passify_log2 < P and
+                  subst_log2 < S (static, from the program text) are not
+                  run; the ladder moves on. Default 6.5,12 skipped 37% of
+                  the runs of search-sobol and lost 0.5% of the runs where
+                  a mode took >= 0.5s. "none" runs every rung.
+                * --boundary N: after the ladder phase, N more points at a
+                  fixed size whose heuristic_d lies in --boundary-band
+                  (default 8,14, around the passify threshold ~11), from a
+                  separate Sobol sequence; phase "boundary/u<units>".
+                  Reweight before pooling them with the ladder phase.
+                * noise: runs where both modes finished, the slower took
+                  >= 0.5s and they are less than --noise-band apart are
+                  re-measured to --repeats runs per mode (median).
+                * censoring: if exactly one mode timed out (not out of
+                  memory, which a longer timeout does not fix) and the
+                  other took >= --recheck-min seconds, the timed-out mode
+                  is re-run once with --recheck-timeout; column rechecked.
+              Use a fresh --out: the CSV columns differ from older runs.
 For no-passify/passify, timed-out runs count as --timeout seconds (the score is
 then a lower bound) and times are floored at 0.05s against startup noise. A run
 counts as timed out whenever caesar gives no verdict (it reports timeouts as
@@ -171,8 +194,18 @@ CODE_STATS = [
     "copy_assigns",
     "expr_assigns",
     "expr_operands",
+    "subst_log2",
+    "passify_log2",
+    "heuristic_d",
 ]
 FLOOR = 0.05
+MODES = ["passify", "--no-passify"]
+
+
+def out_of_memory(verdict):
+    """caesar's --mem limit (how --no-passify usually fails); a longer timeout
+    does not help there."""
+    return "memory" in verdict.lower()
 LADDER = [1, 2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 91, 128, 181]
 UNREACHED = -100.0  # balanced: shapes that never reach --target rank below all others
 # sobol: --space defaults that differ from SPACE (from search-equal-overnight:
@@ -190,10 +223,13 @@ def repair(cfg):
     """Make a config valid for branchgen (clip instead of rejecting)."""
     cfg = dict(cfg)
     cfg["depth"] = min(cfg["depth"], cfg["path_len"])
+    # floor, not round: rounding 1 - 0.8154 to 0.185 left the sum above 1
+    # and branchgen rejected the config
+    rest = lambda x: math.floor(round((1 - x) * 10**4, 6)) / 10**4  # noqa: E731
     if cfg["const_ratio"] + cfg["copy_ratio"] > 1:
-        cfg["copy_ratio"] = round(1 - cfg["const_ratio"], 3)
+        cfg["copy_ratio"] = rest(cfg["const_ratio"])
     if cfg["flip_ratio"] + cfg["nondet_ratio"] > 1:
-        cfg["nondet_ratio"] = round(1 - cfg["flip_ratio"], 3)
+        cfg["nondet_ratio"] = rest(cfg["flip_ratio"])
     return cfg
 
 
@@ -307,6 +343,8 @@ class Search:
         last, reached, stop = None, False, None
         for u in self.a.ladder:
             r = self.run_cfg(dict(cfg, units=u), f"{phase}/u{u}")
+            if r is not None and r.get("skipped"):  # predicted trivial: next rung
+                continue
             if r is None or r["excluded"]:
                 stop = r
                 break
@@ -411,22 +449,51 @@ class Search:
                 f"[{n}] skip ({st['assigns']} assigns > --max-assigns): {describe(cfg)}"
             )
             return None
+        if a.objective == "sobol" and a.skip_trivial:
+            sp, ss = a.skip_trivial
+            if float(st["passify_log2"]) < sp and float(st["subst_log2"]) < ss:
+                r = dict(cfg=cfg, skipped=True)
+                with self.lock:
+                    self.cache[k] = r
+                self.log(
+                    f"[{n}] skip (predicted trivial: passify_log2 {st['passify_log2']}, "
+                    f"subst_log2 {st['subst_log2']}): {describe(cfg)}"
+                )
+                return r
         name = f"s{n:04d}_" + re.search(r"proc (\w+)\(", prog).group(1)
         path = os.path.join(a.out, f"{name}.heyvl")
         with open(path, "w") as f:
             f.write(prog)
-        res = {}
-        for mode in ["passify", "--no-passify"]:
+
+        def measure(mode, count, to):
             runs = []
-            for _ in range(repeats):
-                dt, verdict, (mmax, _, _) = branchrun.run(
-                    a.caesar, path, mode, None, a.timeout
-                )
+            for _ in range(count):
+                dt, verdict, (mmax, _, _) = branchrun.run(a.caesar, path, mode, None, to)
                 timed_out = not branchrun.finished(verdict)
-                runs.append((a.timeout if timed_out else dt, verdict, timed_out, mmax))
+                runs.append((to if timed_out else dt, verdict, timed_out, mmax))
                 if timed_out:  # no point in waiting for the timeout again
                     break
-            res[mode] = sorted(runs, key=lambda x: x[0])[len(runs) // 2]  # median
+            return runs
+
+        median = lambda runs: sorted(runs, key=lambda x: x[0])[len(runs) // 2]  # noqa: E731
+        runs = {mode: measure(mode, repeats, a.timeout) for mode in MODES}
+        rechecked = ""
+        if a.objective == "sobol":
+            (tp, _, top, _), (tn, _, ton, _) = (median(runs[m]) for m in MODES)
+            close = abs(math.log2(max(tp, FLOOR) / max(tn, FLOOR))) < math.log2(a.noise_band)
+            if not (top or ton) and max(tp, tn) >= 0.5 and close:
+                # the winner is within noise: more runs, median
+                for mode in MODES:
+                    runs[mode] += measure(mode, a.repeats - len(runs[mode]), a.timeout)
+            elif top != ton and a.recheck_timeout > a.timeout:
+                # one mode timed out while the other took long: is it just slower?
+                out_mode, t_other = ("passify", tn) if top else ("--no-passify", tp)
+                if t_other >= a.recheck_min and not out_of_memory(median(runs[out_mode])[1]):
+                    runs[out_mode] = measure(out_mode, 1, a.recheck_timeout)
+                    rechecked = out_mode
+        res = {mode: median(rs) for mode, rs in runs.items()}
+        if a.objective == "sobol":
+            repeats = max(len(rs) for rs in runs.values())
         (tp, vp, top, ssa_meas), (tn, vn, ton, _) = res["passify"], res["--no-passify"]
         # "excluded": not comparable, never counts as best / as an improvement
         excluded = (top or ton) if self.laddered() else (top and ton)
@@ -459,6 +526,7 @@ class Search:
             genargs=describe(cfg),
             **{k2: cfg[k2] for k2 in SPACE},
             **{s: st[s] for s in CODE_STATS},
+            **({"rechecked": rechecked} if a.objective == "sobol" else {}),
         )
         mark = (
             (" (both timed out)" if both_out else " (timed out, excluded)")
@@ -931,26 +999,83 @@ def sobol(a, s, run_batch):
         sys.exit(
             "--objective sobol needs scipy: uv run branchsearch.py ... (see branchsearch.py.lock)"
         )
-    keys = [k for k, (_, v) in s.space.items() if k != "units" and len(set(v)) > 1]
-    m = math.ceil(math.log2(max(1, a.samples)))
-    pts = qmc.Sobol(len(keys), scramble=True, seed=a.search_seed).random_base2(m)
-    cfgs = []
-    for p in pts:
-        cfg = {k: v[0] for k, (_, v) in s.space.items()}
-        for k, u in zip(keys, p):
-            vals = s.space[k][1]
-            if k in RATIO_KEYS:
-                lo, hi = min(vals), max(vals)
-                cfg[k] = round(lo + u * (hi - lo), 4)
-            else:
-                cfg[k] = vals[min(len(vals) - 1, int(u * len(vals)))]
-        cfgs.append(repair(cfg))
+    # gen_seed is not a Sobol dimension: every point gets its own program seed
+    keys = [
+        k
+        for k, (_, v) in s.space.items()
+        if k not in ("units", "gen_seed") and len(set(v)) > 1
+    ]
+
+    def design(n, sobol_seed, seed_base):
+        m = math.ceil(math.log2(max(1, n)))
+        pts = qmc.Sobol(len(keys), scramble=True, seed=sobol_seed).random_base2(m)
+        cfgs = []
+        for i, p in enumerate(pts):
+            cfg = {k: v[0] for k, (_, v) in s.space.items()}
+            for k, u in zip(keys, p):
+                vals = s.space[k][1]
+                if k in RATIO_KEYS:
+                    lo, hi = min(vals), max(vals)
+                    cfg[k] = round(lo + u * (hi - lo), 4)
+                else:
+                    cfg[k] = vals[min(len(vals) - 1, int(u * len(vals)))]
+            cfg["gen_seed"] = seed_base + i
+            cfgs.append(repair(cfg))
+        return cfgs
+
+    base = a.search_seed * 10**6  # disjoint gen_seeds per --search-seed
+    cfgs = design(a.samples, a.search_seed, base)
     s.total = len({s.eval_key(c) for c in cfgs})  # run_batch drops duplicate shapes
     s.t0 = time.monotonic()
     s.log(
-        f"sobol: {len(cfgs)} points, {s.total} distinct shapes over {', '.join(keys)}; ladder {','.join(map(str, a.ladder))}"
+        f"sobol: {len(cfgs)} points, {s.total} distinct shapes over {', '.join(keys)}; "
+        f"fresh gen_seed per point; ladder {','.join(map(str, a.ladder))}"
     )
     run_batch(cfgs, "sobol")
+    if not a.boundary:
+        return
+
+    # boundary phase: fixed-size points whose static heuristic_d lies in the band,
+    # found without running caesar (separate Sobol sequence and seed range)
+    lo, hi = a.boundary_band
+    picked, tried = [], 0
+    while len(picked) < a.boundary and tried < 64 * a.boundary:
+        cand = design(4 * a.boundary, a.search_seed + 10**4 + tried, base + 500_000 + tried)
+        tried += len(cand)
+        for cfg in cand:
+            # the smallest in-band rung that is not predicted trivial: cheapest,
+            # and least likely to time out in both modes
+            for u in a.ladder:
+                c = dict(cfg, units=u)
+                st = cfg_stats(c)
+                if st["assigns"] > a.max_assigns:
+                    break
+                trivial = a.skip_trivial and (
+                    st["passify_log2"] < a.skip_trivial[0]
+                    and st["subst_log2"] < a.skip_trivial[1]
+                )
+                if lo <= st["heuristic_d"] <= hi and not trivial:
+                    picked.append(c)
+                    break
+            if len(picked) >= a.boundary:
+                break
+    s.total = None
+    s.log(
+        f"sobol boundary: {len(picked)} fixed-size points with heuristic_d in "
+        f"[{lo:g}, {hi:g}] (from {tried} candidate shapes)"
+    )
+    by_units = {}
+    for c in picked:
+        by_units.setdefault(c["units"], []).append(c)
+    for u, cs in sorted(by_units.items()):
+        run_batch(cs, f"boundary/u{u}", fixed_size=True)
+
+
+def cfg_stats(cfg):
+    """branchgen's statistics for a config, in-process (no caesar, no subprocess)."""
+    g = branchgen.Gen(branchgen.parser().parse_args(to_args(cfg)))
+    body = g.program()
+    return branchgen.stats(body, g.vars)
 
 
 def main():
@@ -1008,7 +1133,48 @@ def main():
         "--repeats",
         type=int,
         default=3,
-        help="equal: runs per mode (median) when re-measuring a candidate for the best",
+        help="equal: runs per mode (median) when re-measuring a candidate for the best; "
+        "sobol: runs per mode for results within --noise-band",
+    )
+    ap.add_argument(
+        "--noise-band",
+        type=float,
+        default=1.25,
+        help="sobol: re-measure runs whose modes are less than this factor apart (default 1.25)",
+    )
+    ap.add_argument(
+        "--recheck-timeout",
+        type=int,
+        default=120,
+        help="sobol: timeout for re-running a mode that timed out while the other took "
+        ">= --recheck-min seconds (default 120; <= --timeout disables)",
+    )
+    ap.add_argument(
+        "--recheck-min",
+        type=float,
+        default=5,
+        help="sobol: see --recheck-timeout (default 5)",
+    )
+    ap.add_argument(
+        "--skip-trivial",
+        type=lambda s: None if s == "none" else tuple(map(float, s.split(","))),
+        default=(6.5, 12.0),
+        metavar="P,S",
+        help="sobol: don't run rungs with passify_log2 < P and subst_log2 < S "
+        "(default 6.5,12; none: run every rung)",
+    )
+    ap.add_argument(
+        "--boundary",
+        type=int,
+        default=0,
+        help="sobol: extra fixed-size points with heuristic_d in --boundary-band (default 0)",
+    )
+    ap.add_argument(
+        "--boundary-band",
+        type=lambda s: tuple(map(float, s.split(","))),
+        default=(8.0, 14.0),
+        metavar="LO,HI",
+        help="sobol: heuristic_d range for --boundary (default 8,14)",
     )
     ap.add_argument(
         "--patience",

@@ -46,6 +46,7 @@ joins, ...) are printed as a leading `// stat key=value` comment block; run with
 """
 
 import argparse
+import math
 import random
 import sys
 
@@ -177,6 +178,9 @@ def stats(block, vars_):
     *_assigns     -- assignments by rhs: const (v = c), copy (v = u), expr (anything
                      else); expr_operands counts the variables on all expr rhs
     written_vars  -- variables assigned at least once (besides `v = init_v`)
+    subst_log2    -- log2 estimated term size without passify (subst_log2())
+    passify_log2  -- log2(total_ssa + joins)
+    heuristic_d   -- subst_log2 - passify_log2
 
     All of these can be read off any program, unlike the generator parameters.
     """
@@ -231,9 +235,32 @@ def stats(block, vars_):
     st["max_writes_per_var"] = max(writes.values())
     st["max_ssa_per_var"] = max(ssa.values())
     st["total_ssa"] = sum(ssa.values())
+    st["subst_log2"] = round(subst_log2(block, vars_), 3)
+    st["passify_log2"] = round(math.log2(st["total_ssa"] + st["joins"]), 3)
+    st["heuristic_d"] = round(st["subst_log2"] - st["passify_log2"], 3)
     st["writes"] = ",".join(f"{v}:{writes[v]}" for v in vars_)
     st["ssa"] = ",".join(f"{v}:{ssa[v]}" for v in vars_)
     return st
+
+
+def subst_log2(block, vars_):
+    """log2 of the estimated size of the post after plain wp substitution: one
+    term size per variable, `v = v + a + 1` -> s(v) + s(a) + 1, `v = c` -> 1,
+    the larger of both arms at a join. Hand-rolled estimate (see
+    passify-heuristic.ipynb); passify iff subst_log2 - passify_log2 > ~11."""
+
+    def go(b, sz):
+        for s in b:
+            if s[0] == "assign":
+                _, t, ops, self_, _ = s
+                sz = dict(sz)
+                sz[t] = (sz[t] if self_ else 0) + sum(sz[o] for o in ops) + 1
+            elif s[0] == "branch":
+                a, b_ = go(s[3], sz), go(s[4], sz)
+                sz = {v: max(a[v], b_[v]) for v in sz}
+        return sz
+
+    return math.log2(sum(go(block, {v: 1 for v in vars_}).values()))
 
 
 # ---------------------------------------------------------------- bounds
