@@ -7,18 +7,49 @@
 //! here do not increase expression size. There might be some value in unifying
 //! both modules in the future.
 
+use std::collections::HashMap;
+
 use crate::ast::{
     util::{is_bot_lit, is_top_lit},
-    visit::{walk_expr, VisitorMut},
-    BinOpKind, Expr, ExprBuilder, ExprKind, Span, SpanVariant, TyKind, UnOpKind,
+    visit::{walk_expr, SharedRewriteCache, VisitorMut},
+    BinOpKind, Expr, ExprBuilder, ExprData, ExprKind, RefEqShared, Shared, Span, SpanVariant,
+    TyKind, UnOpKind,
 };
 
-pub struct Boolify;
+/// The boolify optimization.
+///
+/// Shared expressions are rewritten once and stay shared. The rewrites in a
+/// `\top = e`, `\bot = e`, or `a <= b` context only depend on the context and
+/// the expressions, so they are cached for shared expressions as well.
+#[derive(Default)]
+pub struct Boolify {
+    cache: SharedRewriteCache,
+    context_cache: HashMap<ContextKey, Expr>,
+}
+
+/// A rewrite of shared expressions in a context.
+#[derive(PartialEq, Eq, Hash)]
+enum ContextKey {
+    EqTop(Span, RefEqShared<ExprData>),
+    EqBot(Span, RefEqShared<ExprData>),
+    Leq(Span, RefEqShared<ExprData>, RefEqShared<ExprData>),
+}
 
 impl VisitorMut for Boolify {
     type Err = ();
 
     fn visit_expr(&mut self, e: &mut Expr) -> Result<(), Self::Err> {
+        let Some(pending) = self.cache.start(e) else {
+            return Ok(());
+        };
+        self.visit_expr_uncached(e)?;
+        self.cache.finish(pending, e);
+        Ok(())
+    }
+}
+
+impl Boolify {
+    fn visit_expr_uncached(&mut self, e: &mut Expr) -> Result<(), ()> {
         if !e.ty.as_ref().unwrap().is_complete_lattice() {
             return walk_expr(self, e);
         }
@@ -93,10 +124,55 @@ impl VisitorMut for Boolify {
             walk_expr(self, e)
         }
     }
-}
 
-impl Boolify {
+    /// Run `rewrite`, or reuse an earlier result for the same `key`. Without
+    /// a key, i.e. if not all expressions of the context are shared, the
+    /// rewrite cannot occur again and is not cached.
+    fn with_context_cache(
+        &mut self,
+        key: Option<ContextKey>,
+        rewrite: impl FnOnce(&mut Self) -> Result<Expr, ()>,
+    ) -> Result<Expr, ()> {
+        let Some(key) = key else {
+            return rewrite(self);
+        };
+        if let Some(res) = self.context_cache.get(&key) {
+            return Ok(res.clone());
+        }
+        let res = rewrite(self)?;
+        self.context_cache.insert(key, res.clone());
+        Ok(res)
+    }
+
     fn visit_leq(&mut self, span: Span, lhs: &mut Expr, rhs: &mut Expr) -> Result<Expr, ()> {
+        let key = (Shared::ref_count(lhs) > 1 && Shared::ref_count(rhs) > 1).then(|| {
+            ContextKey::Leq(
+                span,
+                RefEqShared::new(lhs.clone()),
+                RefEqShared::new(rhs.clone()),
+            )
+        });
+        self.with_context_cache(key, |this| this.visit_leq_uncached(span, lhs, rhs))
+    }
+
+    fn visit_eq_top(&mut self, span: Span, e: &mut Expr) -> Result<Expr, ()> {
+        let key = (Shared::ref_count(e) > 1)
+            .then(|| ContextKey::EqTop(span, RefEqShared::new(e.clone())));
+        self.with_context_cache(key, |this| this.visit_eq_top_uncached(span, e))
+    }
+
+    fn visit_eq_bot(&mut self, span: Span, e: &mut Expr) -> Result<Expr, ()> {
+        let key = (Shared::ref_count(e) > 1)
+            .then(|| ContextKey::EqBot(span, RefEqShared::new(e.clone())));
+        self.with_context_cache(key, |this| this.visit_eq_bot_uncached(span, e))
+    }
+
+    fn visit_leq_uncached(
+        &mut self,
+        span: Span,
+        lhs: &mut Expr,
+        rhs: &mut Expr,
+    ) -> Result<Expr, ()> {
         assert!(lhs.ty.as_ref().unwrap().is_complete_lattice());
         assert!(rhs.ty.as_ref().unwrap().is_complete_lattice());
 
@@ -180,7 +256,7 @@ impl Boolify {
         Ok(builder.binary(BinOpKind::Le, Some(TyKind::Bool), lhs.clone(), rhs.clone()))
     }
 
-    fn visit_eq_top(&mut self, span: Span, e: &mut Expr) -> Result<Expr, ()> {
+    fn visit_eq_top_uncached(&mut self, span: Span, e: &mut Expr) -> Result<Expr, ()> {
         assert!(e.ty.as_ref().unwrap().is_complete_lattice());
 
         let inner_span = e.span;
@@ -243,7 +319,7 @@ impl Boolify {
         ))
     }
 
-    fn visit_eq_bot(&mut self, span: Span, e: &mut Expr) -> Result<Expr, ()> {
+    fn visit_eq_bot_uncached(&mut self, span: Span, e: &mut Expr) -> Result<Expr, ()> {
         assert!(e.ty.as_ref().unwrap().is_complete_lattice());
 
         let inner_span = e.span;
@@ -314,15 +390,41 @@ impl Boolify {
 
 #[cfg(test)]
 mod test {
-    use crate::{ast::visit::VisitorMut, fuzz_expr_opt_test};
+    use crate::{
+        ast::visit::{
+            shared_test::{num_distinct_nodes, shared_lattice_contexts, unshare},
+            VisitorMut,
+        },
+        fuzz_expr_opt_test,
+    };
 
     use super::Boolify;
 
     #[test]
     fn fuzz_boolify() {
         fuzz_expr_opt_test!(|mut expr| {
-            Boolify.visit_expr(&mut expr).unwrap();
+            Boolify::default().visit_expr(&mut expr).unwrap();
             expr
         });
+    }
+
+    /// Shared expressions are rewritten exactly as without sharing.
+    #[test]
+    fn test_shared_same_as_unshared() {
+        let expr = shared_lattice_contexts(2);
+        let mut shared = expr.clone();
+        Boolify::default().visit_expr(&mut shared).unwrap();
+        let mut tree = unshare(&expr);
+        Boolify::default().visit_expr(&mut tree).unwrap();
+        assert_eq!(shared.to_string(), tree.to_string());
+    }
+
+    /// Shared expressions stay shared.
+    #[test]
+    fn test_shared_stays_shared() {
+        let mut expr = shared_lattice_contexts(20);
+        let before = num_distinct_nodes(&expr);
+        Boolify::default().visit_expr(&mut expr).unwrap();
+        assert!(num_distinct_nodes(&expr) <= 3 * before);
     }
 }
