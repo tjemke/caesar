@@ -1,0 +1,235 @@
+# DdSolve sources of the benchmark programs, arXiv:2606.15043v1, Appendix D
+# (extracted from the arXiv HTML version; first-line comment = query, last-line comment = post)
+
+## Listing 1: UniformGridWalk
+// wp < bnd
+a:=0; b:=0; k:=0;
+@fixpoint
+while(a < bnd & b < bnd & k < bnd) {
+  {a ~= uniform(0,bnd+1);}[1/2]{b ~= uniform(0,bnd+1);};
+  k:=k+1;
+}
+// a
+
+## Listing 2: BRP
+// wp <= ite(toSend <= bnd, totalFailed+10, infty)
+@kinduction(ite(toSend <= bnd, totalFailed+10, infty))
+while(failed < maxFailed & sent < toSend){
+  {
+    failed:=0; sent:=sent+1;
+  }[9/10]{
+    failed:=failed+1; totalFailed:=totalFailed+1;
+  }
+}
+// totalFailed
+
+## Listing 3: Grid
+// wp <= bnd
+a:=0; b:=0;
+@fixpoint
+while(a < bnd & b < bnd) {
+  {a:=a+1;}[1/2]{b:=b+1;}
+}
+// a
+
+## Listing 4: GeoGrid
+// wp <= bnd
+run:=1; a:=0; b:=0;
+@kinduction(a+bnd)
+while(run > 0) {
+  {a:=a+1;}[1/2]{b:=b+1;}
+  {}[1/2]{
+    if(!(a < bnd & b < bnd)) {
+      run:=0;
+    } else {skip;}
+  }
+}
+// a
+
+## Listing 5: Rabin
+// wp <= ite(1<i & i<4 & phase == 0, (5/7)+(1/10^bnd), 1)
+@kinduction(ite(1<i & i<4 & phase == 0, (5/7)+(1/10^bnd), 1))
+while(1<i | phase == 1){
+  if(phase == 0){
+    n:=i; phase:=1;
+  } else {
+    if(0<n){
+      {d:=0;}[1/2]{d:=1;}
+      i:=i-d; n:=n-1;
+    } else {
+      phase:=0;
+    }
+  }
+}
+// ite(i == 1, 1, 0)
+
+## Listing 6: Coupon Collector
+// wp <= (bnd * bnd) * (1/2)
+int[] a; uint k; uint z; uint i;
+a[0]:=0; ... ; a[bnd]:=0;
+i:=0; z:=0;
+@fixpoint
+while(z < bnd) {
+  @unroll(unrbnd)
+  while(a[i] != 0) {
+    i ~= uniform(0, bnd);
+    cost(1);
+  }
+  a[i]:=1; z:=z+1;
+}
+// 0
+
+## Listing 7: Lossy Sum
+// wp <= 1/2*(A[0]+...+A[bnd - 1])
+int[] A; uint j; uint x;
+x:=0; j:=0;
+@unroll(bnd+1)
+while(j < bnd) {
+  {x:=x+A[j];}[1/2]{}
+  j:=j+1;
+}
+// x
+
+## Listing 8: LShift
+// wp <= ite(a[0] == a[bnd],
+             ite(a[1] == a[bnd],1,1/2),
+             ite(a[1] == a[bnd],1/2,0))
+int[] a; uint i;
+i:=0;
+@fixpoint
+while (i < bnd) {
+  {a[i]:=a[i+1];}[1/2]{}
+  i:=i+1;
+}
+// ite(a[0] == a[bnd],1,0)
+
+## Listing 9: RShift
+// wp <= ite(a[0] == a[bnd],1,1/2)
+int[] a; uint i;
+i:=0;
+@fixpoint
+while (i < bnd) {
+  {a[i+1]:=a[i];}[1/2]{}
+  i:=i+1;
+}
+// ite(a[0] == a[bnd],1,0)
+
+## Listing 10: Multiply
+// wp <= m * n
+uint r; uint i; uint n; uint m;
+r:=0; i:=0;
+@kinduction(ite(i < m, r+(m-i)*n, r))
+while(i < m) {
+  r:=r+n; i:=i+1;
+}
+// r
+
+## Listing 11: Non. Det. Grow
+// wp <= r
+uint i; uint a; uint r;
+i:=0;
+@fixpoint
+while(i<bnd) {
+  {a:=a+1;}[]{a:=a*a;}
+  i:=i+1;
+}
+if (r > a) {
+  r:=r-a;
+} else {skip;}
+// r
+
+## Listing 12: Plane
+// wp <= 1/2
+uint everybody_own_seat; uint i;
+{everybody_own_seat:=1;}[1/bnd]{everybody_own_seat:=0;}
+i:=1;
+@fixpoint
+while(i < bnd-1) {
+  if (everybody_own_seat == 0) {
+    {everybody_own_seat:=1;}[(1/(bnd-i))*(1/(bnd-i))]{}
+  } else {skip;}
+  i:=i+1;
+}
+// everybody_own_seat
+
+## Listing 13: Grid Cond.
+// cwp <= (bnd/2,1/bnd)
+a:=0; b:=0;
+@fixpoint
+while (a < bnd & b < bnd) {
+  {a:=a+1;}[1/2]{b:=b+1;}
+  observe(a <= b);
+}
+// (a,1)
+
+## Listing 14: Refute BRP Cond.
+// cwp <= (infty, 1/2)
+@unroll(bnd)
+while(failed < maxFailed & sent < toSend){
+  {
+    failed:=0; sent:=sent+1
+  }[9/10]{
+    failed:=failed+1; totalFailed:=totalFailed+1
+  }
+  observe(failed < 0);
+}
+// (totalFailed, 1)
+
+## Listing 15: UniformGridWalk Cond.
+// cwp < (bnd, 1/2)
+a:=0; b:=0; k:=0;
+@fixpoint
+while(a < bnd & b < bnd & k < bnd) {
+  {
+    a ~= uniform(0,bnd + 1);
+  }[1/2]{
+    b ~= uniform(0,bnd + 1);
+  };
+  k:=k + 1;
+  {observe(a < bnd)}[1/2]{observe(b < bnd)}
+}
+// (a, 1)
+
+## Listing 16: Non. Det. BRP
+// wp <= ite(toSend <= bnd, totalFailed+10, infty)
+@kinduction(ite(toSend <= bnd, totalFailed+10, infty))
+while(failed < maxFailed & sent < toSend) {
+  {
+    {
+      failed:=0; sent:=sent+1;
+    }[9/10]{
+      failed:=failed+1; totalFailed:=totalFailed+1
+    }
+  }[]{
+    {
+      failed:=0; sent:=sent+1;
+    }[91/100]{
+      failed:=failed+1; totalFailed:=totalFailed+1;
+    }
+  }
+}
+// totalFailed
+
+## Listing 17: Non. Det. GeoGrid
+// wp <= bnd
+run:=1; a:=0; b:=0;
+@kinduction(a + bnd)
+while (run > 0) {
+  {{a:=a+1;}[1/2]{b:=b+1}}[]{a:=a+1;}
+  {}[1/2]{
+    if (!(a < bnd & b < bnd)) {
+      run:=0;
+    } else {skip;}
+  }
+}
+// a
+
+## Listing 18: Non. Det. Grid
+// wp <= bnd + bnd - 2
+a:=0; b:=0;
+@fixpoint
+while (a < bnd & b < bnd) {
+  {a:=a+1}[]{b := b+1}
+  cost(1);
+}
+// 0

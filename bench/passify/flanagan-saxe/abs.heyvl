@@ -1,0 +1,13 @@
+proc abs(UInt init_x) -> (res: UInt)
+    post res >= 0
+{
+    var UInt x := init_x
+    if (x < 0) {
+        x = -x
+        assert x > 0
+    }
+    if (c > 0) {
+        c = c - 1
+    }
+    res = x
+}

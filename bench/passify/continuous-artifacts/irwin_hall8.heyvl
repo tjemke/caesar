@@ -1,0 +1,29 @@
+/*
+
+// ? This program models the Irwin-Hall distribution: Sum of M unif[0,1]-distributed random variables (think about generalization to bates); can generate normal and trapezoidal, see wiki
+i:=0
+while (i < M) {
+    inc := unif[0,1];
+    x := x + inc;
+    i := i + 1
+}
+// c
+
+*/
+
+// benchmarks script extracts bound displayed in table from next line
+// bound 0.565M
+coproc irwin_hall(M : UReal) -> (x : UReal)
+    pre 0.565*M
+    post x
+{
+    x = 0
+    var i : UReal = 1
+    @invariant(ite(i <= M, (x + 0.565*((M-i) + 1)), x))
+    while i <= M {
+        // var inc : UReal = unif[0,1]
+        var inc : UReal; var N : UInt = 8; var j : UInt = unif(0, 7); cohavoc inc; coassume ?!(j / N <= inc && inc <= (j+1) / N)
+        x = x + inc
+        i = i + 1
+    }
+}

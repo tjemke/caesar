@@ -1,0 +1,47 @@
+/*
+
+// ? Diverge with probability at least 1-(1/2)^x (lower bound on wlp[C](0))
+// (we assume a,b>=0 and a<=b)
+while (x > 0) {
+    y = unif[a,b]
+    if(y <= (a+b)/2){diverge}{skip}
+    x = x -1
+}
+// 0
+
+*/
+
+
+domain Exponentials {
+    func exp(exponent: UReal): EUReal
+
+    axiom exp_base exp(0) == 1
+    axiom exp_step forall exponent: UReal. exp(exponent + 1) == 0.5 * exp(exponent)
+    axiom exp_antitone forall exp1: UReal. forall exp2: UReal. (exp1 <= exp2) ==> (exp(exp2) <= exp(exp1))
+}
+
+// benchmarks script extracts bound displayed in table from next line
+// bound [a <= b] * (1 - 0.5^x)
+proc diverging(x_init : UReal, a : UReal, b : UReal) -> ()
+    pre [a<=b]*(1-exp(x_init))
+    post 0
+{
+    //assert ?(false)
+    var x : UReal = x_init //x_init
+
+    @invariant([a<=b]*(1-exp(x)))
+    while(x >= 0){
+        var y : UReal
+        var N : UInt = 2; var i : UInt = unif(0, 1); havoc y; assume ?(i / N <= y && y <= (i+1) / N)
+        y = (b-a)*y + a        
+
+        if (y <= (a+b)/2) {
+            assert 1
+            assume ?(false)
+        }else {}
+
+        x = x - 1
+
+    }
+
+}
