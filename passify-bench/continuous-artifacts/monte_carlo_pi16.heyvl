@@ -1,13 +1,13 @@
 // benchmarks script extracts bound displayed in table from next line
-// bound 0.837M
+// bound 0.836M
 coproc circle_loop(M : UReal) -> (x : UReal, y : UReal, count : UReal)
     // pi/4 = 0.7853981634
-    pre 0.837*M
+    pre 0.836*M
     post count
 {
     var i : UReal = 1
     count = 0
-    @invariant(ite(0 <= i && i<=M, 0.837*((M-i) + 1)+count, count))
+    @invariant(ite(0 <= i && i<=M, 0.836*((M-i) + 1)+count, count))
     while i <= M {
 
         // x = unif[0,1]

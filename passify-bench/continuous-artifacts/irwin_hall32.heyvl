@@ -12,14 +12,14 @@ while (i < M) {
 */
 
 // benchmarks script extracts bound displayed in table from next line
-// bound 0.532M
+// bound 0.516M
 coproc irwin_hall(M : UReal) -> (x : UReal)
-    pre 0.532*M
+    pre 0.516*M
     post x
 {
     x = 0
     var i : UReal = 1
-    @invariant(ite(i <= M, (x + 0.532*((M-i) + 1)), x))
+    @invariant(ite(i <= M, (x + 0.516*((M-i) + 1)), x))
     while i <= M {
         // var inc : UReal = unif[0,1]
         var inc : UReal; var N : UInt = 32; var j : UInt = unif(0, 31); cohavoc inc; coassume ?!(j / N <= inc && inc <= (j+1) / N)
