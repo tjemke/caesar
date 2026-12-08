@@ -18,3 +18,4 @@ coflipdouble_[0-9]*.heyvl
 branch-bench/
 branch-search/
 passify-bench.csv
+/bench/runs-*/
