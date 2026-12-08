@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# Run passify_bench.py in parallel with GNU parallel: one job per (file, mode),
-# one CSV per job, merged into $OUT/passify-bench.csv at the end.
+# Run passify_bench.py in parallel with GNU parallel: one job per (file, mode,
+# Z3 seed), one CSV per job, merged into $OUT/passify-bench.csv at the end.
 #
 # Usage:
-#   [JOBS=N] [CAESAR=path] [OUT=dir] ./passify_bench_parallel.sh [PATH ...]
+#   [SEEDS=N] [JOBS=N] [CAESAR=path] [OUT=dir] ./passify_bench_parallel.sh [PATH ...]
 #
 #   PATH    .heyvl files or directories (default: passify-bench)
+#   SEEDS   Z3 seeds per file and mode, 1..N via caesar's --z3-seed (default: 25);
+#           0 runs each mode once with Z3's default seed
 #   JOBS    parallel jobs (default: min(physical cores / 2, available RAM GB / 8))
 #   CAESAR  caesar binary (default: target-linux/release/caesar)
 #   OUT     output directory, must not exist yet (default: runs-<timestamp>)
 #
-# Each job runs caesar with passify_bench.py's defaults (--timeout 60,
-# --mem 8000, timing on), so keep JOBS below the free physical cores and
-# JOBS * 8 GB below the free memory. Resume an interrupted run with
+# The seed is part of the mode string in the CSV ("--no-passify --z3-seed 3";
+# plain passify is "--z3-seed 3"). Each job runs caesar with passify_bench.py's
+# defaults (--timeout 60, --mem 8000, timing on), so keep JOBS below the free
+# physical cores and JOBS * 8 GB below the free memory. Resume an interrupted run with
 # `parallel --resume --joblog $OUT/joblog ...` (same command, same file list).
 
 set -euo pipefail
@@ -21,6 +24,7 @@ MODES=(passify --no-passify --no-slice-error '--no-passify --no-slice-error')
 
 cd "$(dirname "$0")"
 CAESAR=${CAESAR:-target-linux/release/caesar}
+SEEDS=${SEEDS:-25}
 OUT=${OUT:-runs-$(date +%Y%m%d-%H%M%S)}
 [ $# -gt 0 ] || set -- passify-bench
 
@@ -34,6 +38,24 @@ done
 command -v parallel >/dev/null || { echo "GNU parallel not found" >&2; exit 1; }
 [ -x "$CAESAR" ] || { echo "caesar binary not found: $CAESAR" >&2; exit 1; }
 [ ! -e "$OUT" ] || { echo "$OUT already exists" >&2; exit 1; }
+[[ $SEEDS =~ ^[0-9]+$ ]] || { echo "SEEDS must be a number: $SEEDS" >&2; exit 1; }
+
+# passify_bench.py's "passify" mode means no flags, so a seeded passify mode is
+# just the seed flag
+runs=()
+for mode in "${MODES[@]}"; do
+    if [ "$SEEDS" -eq 0 ]; then
+        runs+=("$mode")
+        continue
+    fi
+    for seed in $(seq 1 "$SEEDS"); do
+        if [ "$mode" = passify ]; then
+            runs+=("--z3-seed $seed")
+        else
+            runs+=("$mode --z3-seed $seed")
+        fi
+    done
+done
 
 if [ -z "${JOBS:-}" ]; then
     cores=$(lscpu -p=CORE,SOCKET | grep -v '^#' | sort -u | wc -l)
@@ -47,12 +69,12 @@ bar=()
 
 mkdir -p "$OUT/csv"
 find "$@" -name '*.heyvl' | sort > "$OUT/files.txt"
-echo "$(wc -l < "$OUT/files.txt") files x ${#MODES[@]} modes, $JOBS jobs, caesar $CAESAR, output in $OUT"
+echo "$(wc -l < "$OUT/files.txt") files x ${#MODES[@]} modes x $SEEDS seeds = $(( $(wc -l < "$OUT/files.txt") * ${#runs[@]} )) runs, $JOBS jobs, caesar $CAESAR, output in $OUT"
 
 parallel --will-cite -j "$JOBS" --shuf ${bar[@]+"${bar[@]}"} --joblog "$OUT/joblog" \
     python3 passify_bench.py "$CAESAR" {1} --modes={2} --csv "$OUT/csv/{#}.csv" \
     '>' "$OUT/csv/{#}.log" '2>&1' \
-    :::: "$OUT/files.txt" ::: "${MODES[@]}" || echo "some jobs failed, see $OUT/joblog" >&2
+    :::: "$OUT/files.txt" ::: "${runs[@]}" || echo "some jobs failed, see $OUT/joblog" >&2
 
 # keep the header once
 awk 'FNR > 1 || NR == 1' "$OUT"/csv/*.csv > "$OUT/passify-bench.csv"
