@@ -11,14 +11,15 @@ while (i < M) {
 
 */
 
-// bound 0.55M
-coproc count_up_unif_inc(M : UReal) -> (x : UReal)
-    pre 1.1*((M)/2)
+// benchmarks script extracts bound displayed in table from next line
+// bound 0.550M
+coproc irwin_hall(M : UReal) -> (x : UReal)
+    pre 0.550*M
     post x
 {
     x = 0
     var i : UReal = 1
-    @invariant(ite(i <= M, (x + 1.1*((M-i) + 1)/2), x))
+    @invariant(ite(i <= M, (x + 0.550*((M-i) + 1)), x))
     while i <= M {
         // var inc : UReal = unif[0,1]
         var inc : UReal; var N : UInt = 10; var j : UInt = unif(0, 9); cohavoc inc; coassume ?!(j / N <= inc && inc <= (j+1) / N)
