@@ -201,14 +201,6 @@ pub struct OptimizationOptions {
     #[arg(long)]
     pub no_boolify: bool,
 
-    #[arg(long)]
-    pub no_passify: bool,
-
-    #[arg(long)]
-    pub encode_dist: bool,
-    #[arg(long)]
-    pub skip_dist: bool,
-
     /// Don't apply Z3's simplification pass. This may help with interpreting
     /// the current solver state.
     #[arg(long)]
@@ -249,6 +241,169 @@ pub struct OptimizationOptions {
     /// Select which heuristics for quantifier instantiation should be used by the SMT solver.
     #[arg(long, alias = "qi", default_value = "all")]
     pub quantifier_instantiation: QuantifierInstantiation,
+}
+
+/// What passification does with one kind of statement that it cannot (or
+/// should not) turn into `havoc x'; assume ?(x' == e)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum PassifyChoice {
+    /// Give up on the whole verification task; it is verified unpassified.
+    Abort,
+    /// Leave the statement unpassified and passify the rest of the task.
+    Keep,
+    /// Passify the statement too.
+    Passify,
+}
+
+/// A setting for all `--passify-*` choices at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum)]
+pub enum PassifyPreset {
+    /// The behaviour before these options existed: keep random assignments and
+    /// everything after an opposite-direction assumption, give up on the task
+    /// for calls, lists and opposite-direction choices.
+    #[default]
+    Legacy,
+    /// Never give up on a task: keep every unsupported statement.
+    NoAbort,
+    /// Passify everything, without compromises.
+    Full,
+}
+
+/// How to report what passification left out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum)]
+pub enum PassifyReport {
+    /// Report nothing.
+    #[default]
+    Silent,
+    /// Warn when passification gives up on a task or keeps statements.
+    Warn,
+    /// Like `warn`, but giving up on a task is an error.
+    Error,
+}
+
+/// The `--passify-*` choices after applying the preset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PassifyConfig {
+    pub dists: PassifyChoice,
+    pub calls: PassifyChoice,
+    pub lists: PassifyChoice,
+    pub opposite_choice: PassifyChoice,
+    pub opposite_assume: PassifyChoice,
+}
+
+impl PassifyPreset {
+    pub fn config(self) -> PassifyConfig {
+        use PassifyChoice::*;
+        match self {
+            PassifyPreset::Legacy => PassifyConfig {
+                dists: Keep,
+                calls: Abort,
+                lists: Abort,
+                opposite_choice: Abort,
+                opposite_assume: Keep,
+            },
+            PassifyPreset::NoAbort => PassifyConfig {
+                dists: Keep,
+                calls: Keep,
+                lists: Keep,
+                opposite_choice: Keep,
+                opposite_assume: Keep,
+            },
+            PassifyPreset::Full => PassifyConfig {
+                dists: Passify,
+                calls: Passify,
+                lists: Passify,
+                opposite_choice: Passify,
+                opposite_assume: Passify,
+            },
+        }
+    }
+}
+
+/// Passification replaces each assignment `x = e` by
+/// `havoc x'; assume ?(x' == e)` (`cohavoc x'; coassume ?(x' != e)` in upper
+/// bound tasks) and renames later uses of `x` to `x'`.
+#[derive(Debug, Default, Args)]
+#[command(next_help_heading = "Passification Options")]
+pub struct PassifyOptions {
+    /// Don't passify.
+    #[arg(long)]
+    pub no_passify: bool,
+
+    /// Set all `--passify-*` choices at once. Choices given explicitly
+    /// override the preset.
+    #[arg(long, value_enum, default_value_t)]
+    pub passify_preset: PassifyPreset,
+
+    /// Assignments of a random value (`x = flip(p)`, `ber`, `unif`, `binom`,
+    /// `hyper`). `keep`: assign the distribution to a fresh copy of `x`, so
+    /// vcgen substitutes each outcome. `passify`: one `if ⊕` branch per outcome,
+    /// `weigh p; havoc x'; assume ?(x' == v)` (after an opposite-direction
+    /// assumption that was kept, `keep` is used instead).
+    #[arg(long, value_enum)]
+    pub passify_dists: Option<PassifyChoice>,
+
+    /// Assignments whose whole right-hand side is a function call (`len`,
+    /// `select`, `store`, user-defined `func`s). Calls nested in a larger
+    /// expression are always passified.
+    #[arg(long, value_enum)]
+    pub passify_calls: Option<PassifyChoice>,
+
+    /// Assignments to list variables (`[]T`).
+    #[arg(long, value_enum)]
+    pub passify_lists: Option<PassifyChoice>,
+
+    /// Nondeterministic choices in the opposite direction of the task (`if ⊔`
+    /// in a `proc`, `if ⊓` in a `coproc`). `keep`: stop passifying from the
+    /// choice on, like a kept opposite-direction assumption.
+    #[arg(long, value_enum)]
+    pub passify_opposite_choice: Option<PassifyChoice>,
+
+    /// Assumptions in the opposite direction of the task (`coassume` in a
+    /// `proc`, `assume` in a `coproc`). `keep` (partial passification): stop
+    /// passifying from the assumption on, so that quantifier elimination
+    /// removes every quantifier. `passify`: keep passifying; the quantifiers
+    /// below the assumption reach the SMT solver.
+    #[arg(long, value_enum)]
+    pub passify_opposite_assume: Option<PassifyChoice>,
+
+    /// Report what passification left out.
+    #[arg(long, value_enum, default_value_t)]
+    pub passify_report: PassifyReport,
+
+    /// Same as `--passify-dists passify`.
+    #[arg(long, hide = true)]
+    pub encode_dist: bool,
+
+    /// Same as `--passify-dists abort`.
+    #[arg(long, hide = true)]
+    pub skip_dist: bool,
+}
+
+impl PassifyOptions {
+    /// The choices from the preset, overridden by the explicit options.
+    pub fn config(&self) -> PassifyConfig {
+        let mut config = self.passify_preset.config();
+        if self.skip_dist {
+            config.dists = PassifyChoice::Abort;
+        }
+        if self.encode_dist {
+            config.dists = PassifyChoice::Passify;
+        }
+        let overrides = [
+            (self.passify_dists, &mut config.dists),
+            (self.passify_calls, &mut config.calls),
+            (self.passify_lists, &mut config.lists),
+            (self.passify_opposite_choice, &mut config.opposite_choice),
+            (self.passify_opposite_assume, &mut config.opposite_assume),
+        ];
+        for (choice, slot) in overrides {
+            if let Some(choice) = choice {
+                *slot = choice;
+            }
+        }
+        config
+    }
 }
 
 #[derive(Debug, Default, Args)]
