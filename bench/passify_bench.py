@@ -150,8 +150,19 @@ def parse_case(path):
     return (runs[0] if runs else "@caesar verify @file"), ("fail" if xfail else "pass")
 
 
-def build_command(template, caesar, path, mode, args):
+def build_command(
+    template: str, caesar: str, path: str, mode: str, args: argparse.Namespace
+) -> list[str]:
     flags = [] if mode == "passify" else mode.split()
+    # A mode flag replaces the RUN line's own copy (e.g. zeroconf's --z3-seed 1,
+    # brp2's --no-slice-error): caesar rejects repeated flags with exit 2, which
+    # would count as a timeout.
+    for i, flag in enumerate(flags):
+        if not flag.startswith("--"):
+            continue
+        takes_value = i + 1 < len(flags) and not flags[i + 1].startswith("--")
+        value = r"\s+[^\s']+" if takes_value else ""
+        template = re.sub(rf"\s{re.escape(flag)}{value}(?=[\s']|$)", "", template)
     flags += ["--mem", str(args.mem)]
     if args.timing:
         flags.append("--timing")
