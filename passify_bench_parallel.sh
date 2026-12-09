@@ -20,7 +20,25 @@
 
 set -euo pipefail
 
-MODES=(passify --no-passify --no-slice-error '--no-passify --no-slice-error')
+# Passify variants: baseline, legacy default, no-abort, no-abort with passified
+# distributions, full with kept distributions, full. On the bench files, every
+# other flag combination gives the same query as one of these. Opposite-direction
+# assumes stay kept even in "full": no bench file has one, and passifying them
+# times out even on toy programs.
+PASSIFY_MODES=(
+    --no-passify
+    ''
+    '--passify-preset no-abort'
+    '--passify-preset no-abort --passify-dists passify'
+    '--passify-preset full --passify-opposite-assume keep --passify-dists keep'
+    '--passify-preset full --passify-opposite-assume keep'
+)
+# each with and without error slicing; "passify" means no flags at all
+MODES=()
+for m in "${PASSIFY_MODES[@]}"; do
+    MODES+=("${m:-passify}")
+    MODES+=("${m:+$m }--no-slice-error")
+done
 
 cd "$(dirname "$0")"
 CAESAR=${CAESAR:-target-linux/release/caesar}
