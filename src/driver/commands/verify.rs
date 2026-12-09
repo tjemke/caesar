@@ -11,7 +11,7 @@ use crate::{
             model_check::run_model_checking,
             options::{
                 DebugOptions, InputOptions, LanguageServerOptions, ModelCheckingOptions,
-                OptimizationOptions, ResourceLimitOptions, SliceOptions,
+                OptimizationOptions, PassifyOptions, ResourceLimitOptions, SliceOptions,
             },
             print_timings,
         },
@@ -40,6 +40,9 @@ pub struct VerifyCommand {
 
     #[command(flatten)]
     pub opt_options: OptimizationOptions,
+
+    #[command(flatten)]
+    pub passify_options: PassifyOptions,
 
     #[command(flatten)]
     pub lsp_options: LanguageServerOptions,

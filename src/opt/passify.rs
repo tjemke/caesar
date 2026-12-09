@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{cell::RefCell, fmt, rc::Rc};
 
 use indexmap::IndexMap;
 use itertools::Itertools;
@@ -11,7 +11,7 @@ use crate::{
         BinOpKind, Block, DeclKind, Expr, ExprBuilder, ExprData, ExprKind, Ident, Shared, Spanned,
         TyKind, UnOpKind, VarKind,
     },
-    driver::commands::options::OptimizationOptions,
+    driver::commands::options::{PassifyChoice, PassifyConfig},
     intrinsic::{
         distributions::{Dist, DistributionProc},
         ProcIntrin,
@@ -19,33 +19,102 @@ use crate::{
     proof_rules::ident_to_expr,
     tyctx::TyCtx,
 };
+
+/// The kinds of statements that passification may leave out (see
+/// [`PassifyConfig`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PassifyReason {
+    Distribution,
+    Call,
+    List,
+    OppositeChoice,
+    OppositeAssume,
+}
+
+impl fmt::Display for PassifyReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            PassifyReason::Distribution => "assignment of a random value",
+            PassifyReason::Call => "assignment of a function call",
+            PassifyReason::List => "assignment to a list variable",
+            PassifyReason::OppositeChoice => "nondeterministic choice in the opposite direction",
+            PassifyReason::OppositeAssume => "assumption in the opposite direction",
+        })
+    }
+}
+
 #[derive(Debug)]
 pub enum PassifyError {
-    DirectionMismatch,
-    NotYetSupported, // IdentAlreadyPassified(Ident)
+    /// The statement at `span` made passification give up on the whole task.
+    GaveUp { span: Span, reason: PassifyReason },
 }
+
+/// Statements that were kept unpassified, by reason: count and first
+/// occurrence.
+pub type KeptStatements = IndexMap<PassifyReason, (usize, Span)>;
 
 #[derive(Clone)]
 pub struct Passify<'tcx> {
     tcx: &'tcx TyCtx,
     direction: Direction,
     substitutions: IndexMap<Ident, Ident>,
-    encode_distributions: bool,
-    skip_distribution: bool,
+    config: PassifyConfig,
     stop_passifying_idents: bool,
+    /// Shared between the clones made for branches.
+    kept: Rc<RefCell<KeptStatements>>,
 }
 
 impl<'tcx> Passify<'tcx> {
-    pub fn new(tcx: &'tcx TyCtx, direction: Direction, options: &OptimizationOptions) -> Self {
+    pub fn new(tcx: &'tcx TyCtx, direction: Direction, config: PassifyConfig) -> Self {
         let substitutions = IndexMap::new();
         Passify {
             tcx,
             direction,
             substitutions,
-            encode_distributions: options.encode_dist,
-            skip_distribution: options.skip_dist,
+            config,
             stop_passifying_idents: false,
+            kept: Rc::new(RefCell::new(IndexMap::new())),
         }
+    }
+
+    /// The statements that were kept unpassified so far.
+    pub fn kept(&self) -> KeptStatements {
+        self.kept.borrow().clone()
+    }
+
+    fn record_kept(&self, reason: PassifyReason, span: Span) {
+        self.kept
+            .borrow_mut()
+            .entry(reason)
+            .and_modify(|(count, _)| *count += 1)
+            .or_insert((1, span));
+    }
+
+    /// Apply `choice` to a statement of kind `reason`: `Err` to give up on the
+    /// task, `Ok(true)` if the statement is to be kept, `Ok(false)` if it is to
+    /// be passified.
+    fn keep(
+        &self,
+        choice: PassifyChoice,
+        reason: PassifyReason,
+        span: Span,
+    ) -> Result<bool, PassifyError> {
+        match choice {
+            PassifyChoice::Abort => Err(PassifyError::GaveUp { span, reason }),
+            PassifyChoice::Keep => {
+                self.record_kept(reason, span);
+                Ok(true)
+            }
+            PassifyChoice::Passify => Ok(false),
+        }
+    }
+
+    /// `lhs = rhs` without passification: a plain assignment to the current
+    /// copy of `lhs`, with the current copies substituted into `rhs`.
+    fn kept_assign(&self, span: Span, lhs: Ident, rhs: &Expr) -> Stmt {
+        let rhs = self.substitute_in_expr(rhs.clone(), span);
+        let lhs = *self.substitutions.get(&lhs).unwrap_or(&lhs);
+        Spanned::new(span, StmtKind::Assign(vec![lhs], rhs))
     }
 
     fn passify_identifier(&mut self, ident: Ident, span: Span) -> Ident {
@@ -112,62 +181,97 @@ impl<'tcx> Passify<'tcx> {
     }
 
     fn passified_stmt(&mut self, span: Span, lhs: Ident, rhs: &Expr) -> Stmt {
-        let passified_rhs = &self.substitute_in_expr(rhs.to_owned(), span);
         if self.stop_passifying_idents {
-            let passified_ident = self.substitutions.get(&lhs).unwrap_or(&lhs);
-            Spanned::new(
-                span,
-                StmtKind::Assign(vec![*passified_ident], passified_rhs.clone()),
-            )
+            self.kept_assign(span, lhs, rhs)
         } else {
+            let passified_rhs = &self.substitute_in_expr(rhs.to_owned(), span);
             let passified_ident = self.passify_identifier(lhs, span);
             let havoc_assume = self.build_havoc_assume(span, passified_ident, passified_rhs);
             Spanned::new(span, StmtKind::Seq(havoc_assume.to_vec()))
         }
     }
 
+    /// `assign_to = dist(args)` as an `if ⊕` with one branch per outcome `(p,
+    /// v)` of the distribution: `weigh p; havoc assign_to; assume ?(assign_to
+    /// == v)`. Works for every [`DistributionProc`], since all of them have
+    /// finitely many outcomes.
     fn encode_intrinsic_proc(
         &mut self,
         assign_to: Ident,
         span: Span,
-        proc_name: Rc<dyn ProcIntrin>,
+        proc: Rc<DistributionProc>,
         args: &[Expr],
-    ) -> Result<Block, PassifyError> {
-        let proc = proc_name
-            .as_any_rc()
-            .downcast::<DistributionProc>()
-            .unwrap();
-        match proc.name().name.to_owned().as_str() {
-            "flip" => {
-                let span = span.variant(SpanVariant::Passify);
-                let expr_builder = ExprBuilder::new(span);
-                let Dist(outcomes) = (proc.apply)(args, expr_builder);
-                let branches: Vec<Block> = outcomes
-                    .into_iter()
-                    .map(|(probability, value)| {
-                        let probability = self.substitute_in_expr(probability, span);
-                        let value = &self.substitute_in_expr(value, span);
-                        let [_, havoc, assume] = self.build_havoc_assume(span, assign_to, value);
-                        Spanned::new(
-                            span,
-                            vec![
-                                Spanned::new(span, StmtKind::Weigh(probability)),
-                                havoc,
-                                assume,
-                            ],
-                        )
-                    })
-                    .collect();
-                let folded: Option<Spanned<Vec<Spanned<StmtKind>>>> =
-                    branches.into_iter().reduce(|acc, new_branch| {
-                        Spanned::new(
-                            span,
-                            vec![Spanned::new(span, StmtKind::Additive(acc, new_branch))],
-                        )
-                    });
-                Ok(folded.expect("each distribution should have at least two values"))
+    ) -> Block {
+        let span = span.variant(SpanVariant::Passify);
+        let expr_builder = ExprBuilder::new(span);
+        let Dist(outcomes) = (proc.apply)(args, expr_builder);
+        let branches: Vec<Block> = outcomes
+            .into_iter()
+            .map(|(probability, value)| {
+                let probability = self.substitute_in_expr(probability, span);
+                let value = &self.substitute_in_expr(value, span);
+                let [_, havoc, assume] = self.build_havoc_assume(span, assign_to, value);
+                Spanned::new(
+                    span,
+                    vec![
+                        Spanned::new(span, StmtKind::Weigh(probability)),
+                        havoc,
+                        assume,
+                    ],
+                )
+            })
+            .collect();
+        let folded: Option<Spanned<Vec<Spanned<StmtKind>>>> =
+            branches.into_iter().reduce(|acc, new_branch| {
+                Spanned::new(
+                    span,
+                    vec![Spanned::new(span, StmtKind::Additive(acc, new_branch))],
+                )
+            });
+        folded.expect("each distribution should have at least one outcome")
+    }
+
+    /// `ident = proc(args)` for a built-in distribution `proc`.
+    fn encode_distribution(
+        &mut self,
+        span: Span,
+        ident: Ident,
+        call_ident: Ident,
+        args: &[Expr],
+        ty: Option<TyKind>,
+        proc: Rc<dyn ProcIntrin>,
+    ) -> Result<Stmt, PassifyError> {
+        let passify = !self.keep(self.config.dists, PassifyReason::Distribution, span)?;
+        let args = args
+            .iter()
+            .map(|arg| match arg.kind {
+                ExprKind::Lit(_) => arg.clone(),
+                _ => self.substitute_in_expr(arg.clone(), span),
+            })
+            .collect_vec();
+        let dist_proc = proc.as_any_rc().downcast::<DistributionProc>().ok();
+        let passified_ident = self.passify_identifier(ident, span);
+        match dist_proc {
+            // Below a kept opposite-direction assumption, a havoc would leave a
+            // quantifier that qelim cannot remove, so keep the assignment.
+            Some(dist_proc) if passify && !self.stop_passifying_idents => {
+                let block = self.encode_intrinsic_proc(passified_ident, span, dist_proc, &args);
+                Ok(Spanned::new(span, StmtKind::Seq(block.node)))
             }
-            _ => return Err(PassifyError::NotYetSupported),
+            _ => {
+                if passify {
+                    self.record_kept(PassifyReason::Distribution, span);
+                }
+                let new_rhs = Shared::new(ExprData {
+                    kind: ExprKind::Call(call_ident, args),
+                    ty,
+                    span,
+                });
+                Ok(Spanned::new(
+                    span,
+                    StmtKind::Assign(vec![passified_ident], new_rhs),
+                ))
+            }
         }
     }
 
@@ -178,11 +282,15 @@ impl<'tcx> Passify<'tcx> {
         ident: Ident,
         expr: &Expr,
     ) -> Result<Stmt, PassifyError> {
-        match self.tcx.get_var_ty(ident) {
-            Some(TyKind::List(..)) => return Err(PassifyError::NotYetSupported),
-            Some(..) => {}
+        let kept_span = span.variant(SpanVariant::Passify);
+        let is_list = match self.tcx.get_var_ty(ident) {
+            Some(TyKind::List(..)) => true,
+            Some(..) => false,
             None => panic!(),
         };
+        if is_list && self.keep(self.config.lists, PassifyReason::List, span)? {
+            return Ok(self.kept_assign(kept_span, ident, expr));
+        }
         if let ExprKind::Call(call_ident, args) = &expr.kind {
             match self
                 .tcx
@@ -190,37 +298,21 @@ impl<'tcx> Passify<'tcx> {
                 .expect("whatever this called needs to have been registered")
                 .as_ref()
             {
-                DeclKind::FuncIntrin(_) => {}
-                DeclKind::FuncDecl(..) => {}
+                DeclKind::FuncIntrin(_) | DeclKind::FuncDecl(..) => {
+                    if self.keep(self.config.calls, PassifyReason::Call, span)? {
+                        return Ok(self.kept_assign(kept_span, ident, expr));
+                    }
+                    // passified below like any other expression
+                }
                 DeclKind::ProcIntrin(proc) => {
-                    if self.skip_distribution {
-                        return Err(PassifyError::NotYetSupported);
-                    }
-                    let args = &args
-                        .iter()
-                        .map(|arg| match arg.kind {
-                            ExprKind::Lit(_) => arg.clone(),
-                            _ => self.substitute_in_expr(arg.clone(), span),
-                        })
-                        .collect_vec();
-                    let passified_ident = self.passify_identifier(ident, span);
-                    if self.encode_distributions {
-                        // return self.encode_intrinsic_proc(
-                        //     passified_ident,
-                        //     span,
-                        //     proc.clone(),
-                        //     args,
-                        // );
-                    }
-                    let new_rhs = Shared::new(ExprData {
-                        kind: ExprKind::Call(*call_ident, args.clone()),
-                        ty: expr.ty.clone(),
+                    return self.encode_distribution(
                         span,
-                    });
-                    return Ok(Spanned::new(
-                        span,
-                        StmtKind::Assign(vec![passified_ident], new_rhs),
-                    ));
+                        ident,
+                        *call_ident,
+                        args,
+                        expr.ty.clone(),
+                        proc.clone(),
+                    );
                 }
                 decl_kind => {
                     unreachable!(
@@ -229,9 +321,6 @@ impl<'tcx> Passify<'tcx> {
                     )
                 }
             }
-
-            // TODO: These need special handling which I'll have to think about later on
-            return Err(PassifyError::NotYetSupported);
         }
 
         let span = span.variant(SpanVariant::Passify);
@@ -343,8 +432,14 @@ impl<'tcx> VisitorMut for Passify<'tcx> {
                     StmtKind::Demonic(ref mut a, ref mut b) => (Direction::Down, a, b),
                     _ => unreachable!(),
                 };
-                if nondet_direction != self.direction {
-                    return Err(PassifyError::DirectionMismatch);
+                if nondet_direction != self.direction
+                    && self.keep(
+                        self.config.opposite_choice,
+                        PassifyReason::OppositeChoice,
+                        s.span,
+                    )?
+                {
+                    self.stop_passifying_idents = true;
                 }
                 self.visit_branching_stmt(
                     s.span.variant(SpanVariant::Passify),
@@ -373,7 +468,14 @@ impl<'tcx> VisitorMut for Passify<'tcx> {
                 )
             }
             StmtKind::Assume(direction, expr) => {
-                if self.direction != *direction {
+                if self.direction != *direction
+                    && !self.stop_passifying_idents
+                    && self.keep(
+                        self.config.opposite_assume,
+                        PassifyReason::OppositeAssume,
+                        s.span,
+                    )?
+                {
                     self.stop_passifying_idents = true;
                 }
                 s.node = StmtKind::Assume(
