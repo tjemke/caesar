@@ -1,0 +1,7 @@
+dump,variant,seed,result,wall_s
+irwin_hall10.pass.smt2,inc,1,unsat,0.256
+irwin_hall10.pass.smt2,noninc,1,unsat,0.147
+irwin_hall10.pass.smt2,smt_tactic,1,unsat,4.078
+irwin_hall10.pass.smt2,preamble_smt,1,unsat,0.146
+irwin_hall10.pass.smt2,inc_simp_full,1,unsat,0.247
+irwin_hall10.pass.smt2,inc_simp_dom,1,unsat,0.246

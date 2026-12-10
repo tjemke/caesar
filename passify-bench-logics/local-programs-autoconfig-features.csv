@@ -1,0 +1,506 @@
+mode,query,z3_class,families,HAS_INT,HAS_REAL,HAS_RATIONAL,NUM_NON_LINEAR,NUM_QUANTIFIERS,NUM_THEORIES
+no-passify,combined.heyvl::brp.smt2,Q:NIRA,arith+datatype,1,1,1,5,4,3
+no-passify,combined.heyvl::brp_failed_transmissions.smt2,NIRA,arith,1,1,1,4,0,1
+no-passify,failed.heyvl::BRP.smt2,NIRA,arith,1,1,0,6,0,1
+no-passify,failed.heyvl::sendPacket.smt2,NIRA,arith,1,1,0,6,0,1
+no-passify,sent.heyvl::BRP.smt2,NIRA,arith,1,1,0,6,0,1
+no-passify,success.heyvl::BRP.smt2,Q:NIRA,arith+datatype,1,1,0,5,3,3
+no-passify,success.heyvl::sendPacket.smt2,Q:NIRA,arith+datatype,1,1,0,2,3,3
+no-passify,termination.heyvl::BRP.smt2,NIRA,arith,1,1,0,3,0,2
+no-passify,termination.heyvl::sendPacket.smt2,NIRA,arith,1,1,0,3,0,2
+no-passify,conditioning.heyvl::evidence_lower.smt2,Q:LIRA,arith+datatype,1,1,1,0,3,3
+no-passify,conditioning.heyvl::rounds_upper.smt2,Q:NIRA,arith+datatype,1,1,1,7,3,3
+no-passify,coupon-collector.heyvl::coupon_collector.smt2,Q:NIRA,arith+datatype,1,1,0,8,3,3
+no-passify,coupon-collector-manual.heyvl::harmonic_lemma.smt2,Q:NIRA,arith+datatype,1,1,0,4,3,3
+no-passify,coupon-collector-manual.heyvl::inner_loop.smt2,Q:NIRA,arith+array+datatype,1,1,0,12,9,4
+no-passify,coupon-collector-manual.heyvl::outer_loop.smt2,Q:NIRA,arith+array+datatype,1,1,0,15,8,4
+no-passify,coupon-collector-manual.heyvl::sum_lemma.smt2,Q:NIRA,arith+array+datatype,1,1,0,6,7,4
+no-passify,coupon-collector-uniform.heyvl::coupon_collector.smt2,Q:NIRA,arith+datatype,1,1,0,15,3,3
+no-passify,ert-composition.heyvl::composition.smt2,Q:NIRA,arith,1,1,0,3,9,1
+no-passify,ert-composition.heyvl::countdown.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,ert-composition.heyvl::generator.smt2,no features,,,,,,,
+no-passify,<generated>::fdr_terminates_I_wp_subinvariant_0.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,<generated>::fdr_terminates_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,1,4,0,1
+no-passify,<generated>::fdr_terminates_decrease_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::fdr_terminates_prob_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::fdr_terminates_progress_condition_0.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,fast-dice-roller.heyvl::fdr_probability_lower.smt2,Q:NIRA,arith+datatype,1,1,1,2,3,3
+no-passify,fast-dice-roller.heyvl::fdr_probability_upper.smt2,Q:NIRA,arith+datatype,1,1,1,2,3,3
+no-passify,fast-dice-roller.heyvl::fdr_terminates.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,fast-dice-roller.heyvl::prefix_recurrence_lower.smt2,Q:NIRA,arith+datatype,1,1,1,1,3,3
+no-passify,fast-dice-roller.heyvl::prefix_recurrence_upper.smt2,Q:NIRA,arith+datatype,1,1,1,1,3,3
+no-passify,fast-dice-roller.heyvl::prefix_recursion_decreases.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,geo-recursive.heyvl::geometric.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,morris-counting.heyvl::morris.smt2,Q:NIRA,arith,1,1,0,3,3,2
+no-passify,pgf.heyvl::convolve.smt2,Q:NIRA,arith+datatype,1,1,1,6,8,3
+no-passify,pgf.heyvl::convolve_count_down.smt2,Q:NIRA,arith+datatype,1,1,1,8,8,3
+no-passify,pgf.heyvl::convolve_n.smt2,Q:NIRA,arith+datatype,1,1,1,8,8,3
+no-passify,pgf.heyvl::loop_invariant.smt2,Q:NIRA,arith+datatype,1,1,1,7,8,3
+no-passify,pgf.heyvl::loop_invariant2.smt2,Q:NIRA,arith+datatype,1,1,1,7,8,3
+no-passify,pgf.heyvl::test.smt2,Q:NIRA,arith+datatype,1,1,1,4,9,3
+no-passify,<generated>::uniform_bits_terminates_I_wp_subinvariant_0.smt2,no features,,,,,,,
+no-passify,<generated>::uniform_bits_terminates_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,0,1,0,1
+no-passify,<generated>::uniform_bits_terminates_decrease_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::uniform_bits_terminates_prob_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::uniform_bits_terminates_progress_condition_0.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,power-of-two-sampling.heyvl::uniform_bits_lower.smt2,Q:NIRA,arith+datatype,1,1,1,9,5,3
+no-passify,power-of-two-sampling.heyvl::uniform_bits_terminates.smt2,no features,,,,,,,
+no-passify,power-of-two-sampling.heyvl::uniform_bits_upper.smt2,Q:NIRA,arith+datatype,1,1,1,9,5,3
+no-passify,<generated>::algorithm_r_terminates_I_wp_subinvariant_0.smt2,NIRA,arith,1,1,0,3,0,2
+no-passify,<generated>::algorithm_r_terminates_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,0,4,0,2
+no-passify,<generated>::algorithm_r_terminates_decrease_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::algorithm_r_terminates_prob_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::algorithm_r_terminates_progress_condition_0.smt2,NIRA,arith,1,1,0,3,0,2
+no-passify,reservoir-sampling.heyvl::algorithm_r.smt2,NIRA,arith,1,1,0,11,0,2
+no-passify,reservoir-sampling.heyvl::algorithm_r_lower.smt2,NIRA,arith,1,1,0,9,0,2
+no-passify,reservoir-sampling.heyvl::algorithm_r_terminates.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,retry-moments.heyvl::cached_retry_mean.smt2,no features,,,,,,,
+no-passify,retry-moments.heyvl::cached_retry_second_moment.smt2,NRA,arith,0,1,1,1,0,1
+no-passify,retry-moments.heyvl::retry_mean.smt2,no features,,,,,,,
+no-passify,retry-moments.heyvl::retry_second_moment.smt2,NIRA,arith,1,1,1,1,0,1
+no-passify,<generated>::slow_prepare_terminates_I_wp_subinvariant_0.smt2,Q:LIRA,arith+datatype,1,1,0,0,5,3
+no-passify,<generated>::slow_prepare_terminates_V_awp_superinvariant_0.smt2,Q:NIRA,arith+datatype,1,1,0,1,5,3
+no-passify,<generated>::slow_prepare_terminates_decrease_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::slow_prepare_terminates_prob_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::slow_prepare_terminates_progress_condition_0.smt2,Q:LIRA,arith+datatype,1,1,0,0,5,3
+no-passify,slow-dice-roller.heyvl::pow2_step.smt2,Q:LIRA,arith+datatype,1,1,0,0,5,3
+no-passify,slow-dice-roller.heyvl::pow2_step_lower.smt2,Q:LIRA,arith+datatype,1,1,0,0,5,3
+no-passify,slow-dice-roller.heyvl::slow_block_probability_split.smt2,NIRA,arith,1,1,1,8,0,2
+no-passify,slow-dice-roller.heyvl::slow_block_probability_split_lower.smt2,NIRA,arith,1,1,1,8,0,2
+no-passify,slow-dice-roller.heyvl::slow_expected_bits_all_inputs.smt2,Q:NIRA,arith+datatype,1,1,1,9,7,3
+no-passify,slow-dice-roller.heyvl::slow_prepare_terminates.smt2,Q:LIRA,arith+datatype,1,1,0,0,5,3
+no-passify,slow-dice-roller.heyvl::slow_probability_lower.smt2,Q:NIRA,arith+datatype,1,1,1,20,5,3
+no-passify,slow-dice-roller.heyvl::slow_probability_upper.smt2,Q:NIRA,arith+datatype,1,1,1,20,5,3
+no-passify,tortoise-hare.heyvl::tortoise_hare.smt2,LRA,arith,0,1,1,0,0,1
+no-passify,zeroconf.heyvl::arp.smt2,Q:NIRA,arith+datatype,1,1,0,2,4,3
+no-passify,zeroconf.heyvl::zeroconf.smt2,Q:NIRA,arith+datatype,1,1,0,3,4,3
+no-passify,array_decl.heyvl::get_put_check.smt2,Q:LIRA,arith,1,1,0,0,2,2
+no-passify,define-fun-rec.heyvl::fib_five.smt2,Q:LIA,arith+datatype,1,0,0,0,3,3
+no-passify,define-fun-rec-no-strengthening.heyvl::fib_five.smt2,Q:LIA,arith+datatype,1,0,0,0,3,3
+no-passify,refute-issue90.heyvl::producer_consumer.smt2,Q:LIRA,arith,1,1,0,0,2,2
+no-passify,<generated>::parity_walk_I_wp_subinvariant_0.smt2,no features,,,,,,,
+no-passify,<generated>::parity_walk_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,1,3,0,1
+no-passify,<generated>::parity_walk_decrease_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::parity_walk_prob_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::parity_walk_progress_condition_0.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,ast-flipflop.heyvl::parity_walk.smt2,no features,,,,,,,
+no-passify,ast-flipflop_core.heyvl::I_wp_subinvariant.smt2,no features,,,,,,,
+no-passify,ast-flipflop_core.heyvl::V_wp_superinvariant.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,ast-flipflop_core.heyvl::progress_condition.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,ast-flipflop_core.heyvl::termination_condition.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,ast-state-machine.heyvl::I_wp_subinvariant.smt2,no features,,,,,,,
+no-passify,ast-state-machine.heyvl::V_wp_superinvariant.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,ast-state-machine.heyvl::progress_condition.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,ast-state-machine.heyvl::termination_condition.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,<generated>::demonic_walk_I_wp_subinvariant_0.smt2,no features,,,,,,,
+no-passify,<generated>::demonic_walk_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,1,3,0,1
+no-passify,<generated>::demonic_walk_decrease_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::demonic_walk_prob_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::demonic_walk_progress_condition_0.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,demonically_fair.heyvl::demonic_walk.smt2,no features,,,,,,,
+no-passify,<generated>::escaping_spline_I_wp_subinvariant_0.smt2,NIRA,arith,1,1,0,1,0,2
+no-passify,<generated>::escaping_spline_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,0,3,0,2
+no-passify,<generated>::escaping_spline_decrease_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::escaping_spline_prob_conditions_0.smt2,NRA,arith,0,1,0,2,0,2
+no-passify,<generated>::escaping_spline_progress_condition_0.smt2,NIRA,arith,1,1,0,2,0,2
+no-passify,escaping_spline.heyvl::escaping_spline.smt2,no features,,,,,,,
+no-passify,fair_in_the_limit.heyvl::I_wp_subinvariant.smt2,NIRA,arith,1,1,0,1,0,2
+no-passify,fair_in_the_limit.heyvl::V_wp_superinvariant.smt2,Q:NIRA,arith+datatype,1,1,0,5,5,3
+no-passify,fair_in_the_limit.heyvl::progress_condition.smt2,Q:NIRA,arith+datatype,1,1,1,5,5,3
+no-passify,fair_in_the_limit.heyvl::termination_condition.smt2,Q:NIRA,arith+datatype,1,1,0,2,5,3
+no-passify,<generated>::countdown_I_wp_subinvariant_0.smt2,no features,,,,,,,
+no-passify,<generated>::countdown_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,1,2,0,1
+no-passify,<generated>::countdown_decrease_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::countdown_prob_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::countdown_progress_condition_0.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,negative_binomial.heyvl::countdown.smt2,no features,,,,,,,
+no-passify,bmc_brp5-fail.heyvl::bounded_model_checking.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-brp5_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-geo2_bmc.heyvl::geometric.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-geo3_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-rabin4_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-rabin5_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-unif_gen1_bmc.heyvl::uniform_below.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,2drwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,bayesian_network.heyvl::main.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,chain.heyvl::chain.smt2,Q:NIRA,arith+datatype,1,1,1,3,4,3
+no-passify,lossy_list.heyvl::lossy_list.smt2,Q:NIRA,arith+datatype,1,1,0,1,3,3
+no-passify,condand.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,coupon_collector_core.heyvl::harmonic_sum.smt2,Q:NIRA,arith+datatype,1,1,0,2,3,3
+no-passify,fcall.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,geometric.heyvl::geometric.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,hyper.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,linear01.heyvl::countdown.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,prdwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,prspeed.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rabin1.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rabin1_wlp.heyvl::main.smt2,no features,,,,,,,
+no-passify,rabin_hurd2004.heyvl::rabin.smt2,Q:NIRA,arith+datatype,1,1,1,19,3,3
+no-passify,rdspeed.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rdwalk.heyvl::drift_walk.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,sprdwalk.heyvl::forward_walk.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,C4B_t303.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,brp1.heyvl::main.smt2,NIRA,arith,1,1,1,2,0,1
+no-passify,brp2.heyvl::main.smt2,NIRA,arith,1,1,1,2,0,1
+no-passify,fail-geo3.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,geo1.heyvl::geometric.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,kind_brp1.heyvl::k_ind.smt2,NIRA,arith,1,1,1,2,0,1
+no-passify,kind_linear01.heyvl::k_ind.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rabin2.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rabin2_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen1.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen1_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen2.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen2_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen3.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen3_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen4.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen4_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,countdown.heyvl::omega.smt2,Q:NIRA,arith,1,1,0,4,3,1
+no-passify,countdown-bounds.heyvl::countdown_termination.smt2,Q:LIRA,arith,1,1,0,0,3,1
+no-passify,countdown-bounds.heyvl::countdown_ticks.smt2,Q:NIRA,arith,1,1,0,4,3,1
+no-passify,countdown_core.heyvl::condition_1.smt2,NIRA,arith,1,1,0,1,0,1
+no-passify,countdown_core.heyvl::condition_2.smt2,NIRA,arith,1,1,0,2,0,1
+no-passify,countdown_core.heyvl::monotonically_increasing.smt2,NIRA,arith,1,1,0,2,0,1
+no-passify,fail-ert-base-state.heyvl::omega_ert_base_state.smt2,Q:LIRA,arith,1,1,0,0,3,1
+no-passify,fail-wlp-base-state.heyvl::omega_wlp_base_state.smt2,Q:LIRA,arith,1,1,0,0,3,1
+no-passify,fail-wlp-induction-state.heyvl::omega_wlp_induction_state.smt2,Q:LIRA,arith,1,1,0,0,3,1
+no-passify,fail-wlp-zero-seed.heyvl::omega_wlp_zero_seed.smt2,Q:LIRA,arith,1,1,0,0,3,1
+no-passify,fail-wp-base-state.heyvl::omega_wp_base_state.smt2,Q:LIRA,arith,1,1,0,0,3,1
+no-passify,fail-wp-induction-state.heyvl::omega_wp_induction_state.smt2,Q:LIRA,arith,1,1,0,0,3,1
+no-passify,valid-families.heyvl::omega_ert_countdown.smt2,Q:NIRA,arith,1,1,0,4,3,1
+no-passify,valid-families.heyvl::omega_wlp_countdown.smt2,Q:LIRA,arith,1,1,0,0,3,1
+no-passify,valid-families.heyvl::omega_wlp_nonterminating.smt2,Q:LIRA,arith,1,1,0,0,3,1
+no-passify,valid-families.heyvl::omega_wp_countdown.smt2,Q:LIRA,arith,1,1,0,0,3,1
+no-passify,aiming-low-example39.heyvl::conditional_difference_bounded.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,aiming-low-example39.heyvl::harmonize_I_f.smt2,no features,,,,,,,
+no-passify,aiming-low-example39.heyvl::loopiter_lt_infty.smt2,no features,,,,,,,
+no-passify,aiming-low-example39.heyvl::lower_bound.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,aiming-low-example39.heyvl::lt_infinity.smt2,no features,,,,,,,
+no-passify,aiming-low-example39.heyvl::past.smt2,no features,,,,,,,
+no-passify,<generated>::geometric_conditional_difference_bounded_0.smt2,no features,,,,,,,
+no-passify,<generated>::geometric_invariant_finite_0.smt2,no features,,,,,,,
+no-passify,<generated>::geometric_lower_bound_0.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,<generated>::geometric_lt_infinity_0.smt2,no features,,,,,,,
+no-passify,<generated>::geometric_past_0.smt2,LRA,arith,0,1,0,0,0,1
+no-passify,annotated.heyvl::geometric.smt2,no features,,,,,,,
+no-passify,<generated>::biasdir_conditional_difference_bounded_0.smt2,no features,,,,,,,
+no-passify,<generated>::biasdir_invariant_finite_0.smt2,no features,,,,,,,
+no-passify,<generated>::biasdir_lower_bound_0.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,<generated>::biasdir_lt_infinity_0.smt2,no features,,,,,,,
+no-passify,<generated>::biasdir_past_0.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,ost_cdb_guard_states.heyvl::biasdir.smt2,no features,,,,,,,
+no-passify,<generated>::countdown_past_bounded_on_exit_0.smt2,NIRA,arith,1,1,0,1,0,1
+no-passify,<generated>::countdown_past_decreases_0.smt2,NIRA,arith,1,1,1,1,0,1
+no-passify,<generated>::countdown_past_k_bounded_by_invariant_0.smt2,NIRA,arith,1,1,0,1,0,1
+no-passify,annotated.heyvl::countdown.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,past.heyvl::condition_1.smt2,NIRA,arith,1,1,0,1,0,1
+no-passify,past.heyvl::condition_2.smt2,NIRA,arith,1,1,0,1,0,1
+no-passify,past.heyvl::condition_3.smt2,NIRA,arith,1,1,1,1,0,1
+no-passify,noisy_or.heyvl::noisy_or.smt2,no features,,,,,,,
+no-passify,six-sided-die.heyvl::die_wlp.smt2,no features,,,,,,,
+no-passify,six-sided-die.heyvl::die_wp.smt2,no features,,,,,,,
+no-passify,2drwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,C4B_t303.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,bayesian_network.heyvl::main.smt2,LIRA,arith,1,1,0,0,0,1
+no-passify,brp1.heyvl::main.smt2,NIRA,arith,1,1,1,2,0,1
+no-passify,brp2.heyvl::main.smt2,NIRA,arith,1,1,1,2,0,1
+no-passify,condand.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,<generated>::main_I_wp_subinvariant_0.smt2,NIRA,arith,1,1,0,1,0,2
+no-passify,<generated>::main_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,0,3,0,2
+no-passify,<generated>::main_decrease_conditions_0.smt2,no features,,,,,,,
+no-passify,<generated>::main_prob_conditions_0.smt2,NRA,arith,0,1,0,2,0,2
+no-passify,<generated>::main_progress_condition_0.smt2,NIRA,arith,1,1,0,2,0,2
+no-passify,esc_spline_ast.heyvl::main.smt2,no arith,,0,0,0,0,0,0
+no-passify,fcall.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,geo1.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,hyper.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,linear01.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,nested-rabin.heyvl::main.smt2,NIRA,arith,1,1,1,108,0,1
+no-passify,prdwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,prspeed.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rabin1.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rabin1_wlp.heyvl::main.smt2,no features,,,,,,,
+no-passify,rabin2.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rabin2_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rdspeed.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rdwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-brp5_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-geo2_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-geo3.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-geo3_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-rabin4_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-rabin5_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute-unif_gen1_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,sprdwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,test_omega.heyvl::condition_1.smt2,NIRA,arith,1,1,0,1,0,1
+no-passify,test_omega.heyvl::condition_2.smt2,NIRA,arith,1,1,0,2,0,1
+no-passify,<generated>::main_conditional_difference_bounded_0.smt2,no features,,,,,,,
+no-passify,<generated>::main_invariant_finite_0.smt2,no features,,,,,,,
+no-passify,<generated>::main_lower_bound_0.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,<generated>::main_lt_infinity_0.smt2,no features,,,,,,,
+no-passify,<generated>::main_past_0.smt2,LRA,arith,0,1,0,0,0,1
+no-passify,test_ost.heyvl::main.smt2,LIA,arith,1,0,0,0,0,1
+no-passify,<generated>::main_past_bounded_on_exit_0.smt2,NIRA,arith,1,1,0,1,0,1
+no-passify,<generated>::main_past_decreases_0.smt2,NIRA,arith,1,1,1,1,0,1
+no-passify,<generated>::main_past_k_bounded_by_invariant_0.smt2,NIRA,arith,1,1,0,1,0,1
+no-passify,test_past.heyvl::main.smt2,no features,,,,,,,
+no-passify,unif_gen1.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen1_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen2.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen2_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen3.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen3_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen4.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,unif_gen4_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,combined.heyvl::brp.smt2,Q:NIRA,arith+datatype,1,1,1,5,4,3
+passify,combined.heyvl::brp_failed_transmissions.smt2,NIRA,arith,1,1,1,5,0,1
+passify,failed.heyvl::BRP.smt2,NIRA,arith,1,1,0,7,0,1
+passify,failed.heyvl::sendPacket.smt2,NIRA,arith,1,1,0,7,0,1
+passify,sent.heyvl::BRP.smt2,NIRA,arith,1,1,0,7,0,1
+passify,success.heyvl::BRP.smt2,Q:NIRA,arith+datatype,1,1,0,6,3,3
+passify,success.heyvl::sendPacket.smt2,Q:NIRA,arith+datatype,1,1,0,2,3,3
+passify,termination.heyvl::BRP.smt2,NIRA,arith,1,1,0,3,0,2
+passify,termination.heyvl::sendPacket.smt2,NIRA,arith,1,1,0,3,0,2
+passify,conditioning.heyvl::evidence_lower.smt2,Q:LIRA,arith+datatype,1,1,1,0,3,3
+passify,conditioning.heyvl::rounds_upper.smt2,Q:NIRA,arith+datatype,1,1,1,9,3,3
+passify,coupon-collector.heyvl::coupon_collector.smt2,Q:NIRA,arith+datatype,1,1,0,10,3,3
+passify,coupon-collector-manual.heyvl::harmonic_lemma.smt2,Q:NIRA,arith+datatype,1,1,0,4,3,3
+passify,coupon-collector-manual.heyvl::inner_loop.smt2,Q:NIRA,arith+array+datatype,1,1,0,17,9,4
+passify,coupon-collector-manual.heyvl::outer_loop.smt2,Q:NIRA,arith+array+datatype,1,1,0,21,8,4
+passify,coupon-collector-manual.heyvl::sum_lemma.smt2,Q:NIRA,arith+array+datatype,1,1,0,6,7,4
+passify,coupon-collector-uniform.heyvl::coupon_collector.smt2,Q:NIRA,arith+datatype,1,1,0,17,3,3
+passify,ert-composition.heyvl::composition.smt2,Q:NIRA,arith,1,1,1,4,9,1
+passify,ert-composition.heyvl::countdown.smt2,LIRA,arith,1,1,0,0,0,1
+passify,ert-composition.heyvl::generator.smt2,LIRA,arith,1,1,1,0,0,1
+passify,<generated>::fdr_terminates_I_wp_subinvariant_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,<generated>::fdr_terminates_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,1,4,0,1
+passify,<generated>::fdr_terminates_decrease_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::fdr_terminates_prob_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::fdr_terminates_progress_condition_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,fast-dice-roller.heyvl::fdr_probability_lower.smt2,Q:NIRA,arith+datatype,1,1,1,2,3,3
+passify,fast-dice-roller.heyvl::fdr_probability_upper.smt2,Q:NIRA,arith+datatype,1,1,1,2,3,3
+passify,fast-dice-roller.heyvl::fdr_terminates.smt2,LIRA,arith,1,1,0,0,0,1
+passify,fast-dice-roller.heyvl::prefix_recurrence_lower.smt2,Q:NIRA,arith+datatype,1,1,1,1,3,3
+passify,fast-dice-roller.heyvl::prefix_recurrence_upper.smt2,Q:NIRA,arith+datatype,1,1,1,1,3,3
+passify,fast-dice-roller.heyvl::prefix_recursion_decreases.smt2,LIRA,arith,1,1,0,0,0,1
+passify,geo-recursive.heyvl::geometric.smt2,LIRA,arith,1,1,1,0,0,1
+passify,morris-counting.heyvl::morris.smt2,Q:NIRA,arith,1,1,0,3,3,2
+passify,pgf.heyvl::convolve.smt2,Q:NIRA,arith+datatype,1,1,1,7,8,3
+passify,pgf.heyvl::convolve_count_down.smt2,Q:NIRA,arith+datatype,1,1,1,8,8,3
+passify,pgf.heyvl::convolve_n.smt2,Q:NIRA,arith+datatype,1,1,1,8,8,3
+passify,pgf.heyvl::loop_invariant.smt2,Q:NIRA,arith+datatype,1,1,1,7,8,3
+passify,pgf.heyvl::loop_invariant2.smt2,Q:NIRA,arith+datatype,1,1,1,7,8,3
+passify,pgf.heyvl::test.smt2,Q:NIRA,arith+datatype,1,1,1,4,9,3
+passify,<generated>::uniform_bits_terminates_I_wp_subinvariant_0.smt2,no features,,,,,,,
+passify,<generated>::uniform_bits_terminates_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,1,2,0,1
+passify,<generated>::uniform_bits_terminates_decrease_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::uniform_bits_terminates_prob_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::uniform_bits_terminates_progress_condition_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,power-of-two-sampling.heyvl::uniform_bits_lower.smt2,Q:NIRA,arith+datatype,1,1,1,13,5,3
+passify,power-of-two-sampling.heyvl::uniform_bits_terminates.smt2,no features,,,,,,,
+passify,power-of-two-sampling.heyvl::uniform_bits_upper.smt2,Q:NIRA,arith+datatype,1,1,1,13,5,3
+passify,<generated>::algorithm_r_terminates_I_wp_subinvariant_0.smt2,NIRA,arith,1,1,0,3,0,2
+passify,<generated>::algorithm_r_terminates_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,0,5,0,2
+passify,<generated>::algorithm_r_terminates_decrease_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::algorithm_r_terminates_prob_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::algorithm_r_terminates_progress_condition_0.smt2,NIRA,arith,1,1,0,3,0,2
+passify,reservoir-sampling.heyvl::algorithm_r.smt2,NIRA,arith,1,1,0,12,0,2
+passify,reservoir-sampling.heyvl::algorithm_r_lower.smt2,NIRA,arith,1,1,0,10,0,2
+passify,reservoir-sampling.heyvl::algorithm_r_terminates.smt2,LIRA,arith,1,1,0,0,0,1
+passify,retry-moments.heyvl::cached_retry_mean.smt2,LRA,arith,0,1,0,0,0,1
+passify,retry-moments.heyvl::cached_retry_second_moment.smt2,NRA,arith,0,1,1,2,0,1
+passify,retry-moments.heyvl::retry_mean.smt2,no features,,,,,,,
+passify,retry-moments.heyvl::retry_second_moment.smt2,NIRA,arith,1,1,1,2,0,1
+passify,<generated>::slow_prepare_terminates_I_wp_subinvariant_0.smt2,Q:LIRA,arith+datatype,1,1,0,0,5,3
+passify,<generated>::slow_prepare_terminates_V_awp_superinvariant_0.smt2,Q:NIRA,arith+datatype,1,1,0,1,5,3
+passify,<generated>::slow_prepare_terminates_decrease_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::slow_prepare_terminates_prob_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::slow_prepare_terminates_progress_condition_0.smt2,Q:LIRA,arith+datatype,1,1,0,0,5,3
+passify,slow-dice-roller.heyvl::pow2_step.smt2,Q:LIRA,arith+datatype,1,1,0,0,5,3
+passify,slow-dice-roller.heyvl::pow2_step_lower.smt2,Q:LIRA,arith+datatype,1,1,0,0,5,3
+passify,slow-dice-roller.heyvl::slow_block_probability_split.smt2,NIRA,arith,1,1,1,8,0,2
+passify,slow-dice-roller.heyvl::slow_block_probability_split_lower.smt2,NIRA,arith,1,1,1,8,0,2
+passify,slow-dice-roller.heyvl::slow_expected_bits_all_inputs.smt2,Q:NIRA,arith+datatype,1,1,1,9,7,3
+passify,slow-dice-roller.heyvl::slow_prepare_terminates.smt2,Q:LIRA,arith+datatype,1,1,0,0,5,3
+passify,slow-dice-roller.heyvl::slow_probability_lower.smt2,Q:NIRA,arith+datatype,1,1,1,25,5,3
+passify,slow-dice-roller.heyvl::slow_probability_upper.smt2,Q:NIRA,arith+datatype,1,1,1,25,5,3
+passify,tortoise-hare.heyvl::tortoise_hare.smt2,NIRA,arith,1,1,1,9,0,2
+passify,zeroconf.heyvl::arp.smt2,Q:NIRA,arith+datatype,1,1,0,3,4,3
+passify,zeroconf.heyvl::zeroconf.smt2,Q:NIRA,arith+datatype,1,1,0,4,4,3
+passify,array_decl.heyvl::get_put_check.smt2,Q:LIRA,arith,1,1,0,0,2,2
+passify,define-fun-rec.heyvl::fib_five.smt2,Q:LIA,arith+datatype,1,0,0,0,3,3
+passify,define-fun-rec-no-strengthening.heyvl::fib_five.smt2,Q:LIA,arith+datatype,1,0,0,0,3,3
+passify,refute-issue90.heyvl::producer_consumer.smt2,Q:LIRA,arith,1,1,0,0,2,2
+passify,<generated>::parity_walk_I_wp_subinvariant_0.smt2,no features,,,,,,,
+passify,<generated>::parity_walk_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,1,3,0,1
+passify,<generated>::parity_walk_decrease_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::parity_walk_prob_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::parity_walk_progress_condition_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,ast-flipflop.heyvl::parity_walk.smt2,no features,,,,,,,
+passify,ast-flipflop_core.heyvl::I_wp_subinvariant.smt2,no features,,,,,,,
+passify,ast-flipflop_core.heyvl::V_wp_superinvariant.smt2,LIRA,arith,1,1,1,0,0,1
+passify,ast-flipflop_core.heyvl::progress_condition.smt2,LIRA,arith,1,1,1,0,0,1
+passify,ast-flipflop_core.heyvl::termination_condition.smt2,LIRA,arith,1,1,0,0,0,1
+passify,ast-state-machine.heyvl::I_wp_subinvariant.smt2,no features,,,,,,,
+passify,ast-state-machine.heyvl::V_wp_superinvariant.smt2,LIRA,arith,1,1,1,0,0,1
+passify,ast-state-machine.heyvl::progress_condition.smt2,LIRA,arith,1,1,1,0,0,1
+passify,ast-state-machine.heyvl::termination_condition.smt2,LIRA,arith,1,1,0,0,0,1
+passify,<generated>::demonic_walk_I_wp_subinvariant_0.smt2,no features,,,,,,,
+passify,<generated>::demonic_walk_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,1,3,0,1
+passify,<generated>::demonic_walk_decrease_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::demonic_walk_prob_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::demonic_walk_progress_condition_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,demonically_fair.heyvl::demonic_walk.smt2,no features,,,,,,,
+passify,<generated>::escaping_spline_I_wp_subinvariant_0.smt2,NIRA,arith,1,1,0,1,0,2
+passify,<generated>::escaping_spline_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,0,3,0,2
+passify,<generated>::escaping_spline_decrease_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::escaping_spline_prob_conditions_0.smt2,NRA,arith,0,1,0,2,0,2
+passify,<generated>::escaping_spline_progress_condition_0.smt2,NIRA,arith,1,1,0,4,0,2
+passify,escaping_spline.heyvl::escaping_spline.smt2,no features,,,,,,,
+passify,fair_in_the_limit.heyvl::I_wp_subinvariant.smt2,NIRA,arith,1,1,0,1,0,2
+passify,fair_in_the_limit.heyvl::V_wp_superinvariant.smt2,Q:NIRA,arith+datatype,1,1,0,5,5,3
+passify,fair_in_the_limit.heyvl::progress_condition.smt2,Q:NIRA,arith+datatype,1,1,1,5,5,3
+passify,fair_in_the_limit.heyvl::termination_condition.smt2,Q:NIRA,arith+datatype,1,1,0,2,5,3
+passify,<generated>::countdown_I_wp_subinvariant_0.smt2,no features,,,,,,,
+passify,<generated>::countdown_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,1,2,0,1
+passify,<generated>::countdown_decrease_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::countdown_prob_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::countdown_progress_condition_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,negative_binomial.heyvl::countdown.smt2,no features,,,,,,,
+passify,refute-geo2_bmc.heyvl::geometric.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute-geo3_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute-rabin4_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute-rabin5_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute-unif_gen1_bmc.heyvl::uniform_below.smt2,LIRA,arith,1,1,1,0,0,1
+passify,2drwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,bayesian_network.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,chain.heyvl::chain.smt2,Q:NIRA,arith+datatype,1,1,1,4,4,3
+passify,lossy_list.heyvl::lossy_list.smt2,Q:NIRA,arith+datatype,1,1,0,1,3,3
+passify,condand.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,coupon_collector_core.heyvl::harmonic_sum.smt2,Q:NIRA,arith+datatype,1,1,0,2,3,3
+passify,fcall.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,geometric.heyvl::geometric.smt2,LIRA,arith,1,1,1,0,0,1
+passify,hyper.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,linear01.heyvl::countdown.smt2,LIRA,arith,1,1,1,0,0,1
+passify,prdwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,prspeed.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,rabin1.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,rabin1_wlp.heyvl::main.smt2,no features,,,,,,,
+passify,rabin_hurd2004.heyvl::rabin.smt2,Q:NIRA,arith+datatype,1,1,1,24,3,3
+passify,rdspeed.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,rdwalk.heyvl::drift_walk.smt2,LIRA,arith,1,1,1,0,0,1
+passify,sprdwalk.heyvl::forward_walk.smt2,LIRA,arith,1,1,1,0,0,1
+passify,C4B_t303.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,brp1.heyvl::main.smt2,NIRA,arith,1,1,1,63,0,1
+passify,brp2.heyvl::main.smt2,NIRA,arith,1,1,1,4095,0,1
+passify,fail-geo3.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,geo1.heyvl::geometric.smt2,LIRA,arith,1,1,1,0,0,1
+passify,kind_brp1.heyvl::k_ind.smt2,NIRA,arith,1,1,1,63,0,1
+passify,kind_linear01.heyvl::k_ind.smt2,LIRA,arith,1,1,1,0,0,1
+passify,rabin2.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,rabin2_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen1.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen1_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen2.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen2_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen3.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen3_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen4.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen4_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,countdown.heyvl::omega.smt2,Q:NIRA,arith,1,1,0,4,3,1
+passify,countdown-bounds.heyvl::countdown_termination.smt2,Q:LIRA,arith,1,1,0,0,3,1
+passify,countdown-bounds.heyvl::countdown_ticks.smt2,Q:NIRA,arith,1,1,0,4,3,1
+passify,countdown_core.heyvl::condition_1.smt2,NIRA,arith,1,1,0,1,0,1
+passify,countdown_core.heyvl::condition_2.smt2,NIRA,arith,1,1,0,2,0,1
+passify,countdown_core.heyvl::monotonically_increasing.smt2,NIRA,arith,1,1,0,2,0,1
+passify,fail-ert-base-state.heyvl::omega_ert_base_state.smt2,Q:LIRA,arith,1,1,0,0,3,1
+passify,fail-wlp-base-state.heyvl::omega_wlp_base_state.smt2,Q:LIRA,arith,1,1,0,0,3,1
+passify,fail-wlp-induction-state.heyvl::omega_wlp_induction_state.smt2,Q:LIRA,arith,1,1,0,0,3,1
+passify,fail-wlp-zero-seed.heyvl::omega_wlp_zero_seed.smt2,Q:LIRA,arith,1,1,0,0,3,1
+passify,fail-wp-base-state.heyvl::omega_wp_base_state.smt2,Q:LIRA,arith,1,1,0,0,3,1
+passify,fail-wp-induction-state.heyvl::omega_wp_induction_state.smt2,Q:LIRA,arith,1,1,0,0,3,1
+passify,valid-families.heyvl::omega_ert_countdown.smt2,Q:NIRA,arith,1,1,0,4,3,1
+passify,valid-families.heyvl::omega_wlp_countdown.smt2,Q:LIRA,arith,1,1,0,0,3,1
+passify,valid-families.heyvl::omega_wlp_nonterminating.smt2,Q:LIRA,arith,1,1,0,0,3,1
+passify,valid-families.heyvl::omega_wp_countdown.smt2,Q:LIRA,arith,1,1,0,0,3,1
+passify,aiming-low-example39.heyvl::conditional_difference_bounded.smt2,LIRA,arith,1,1,1,0,0,1
+passify,aiming-low-example39.heyvl::harmonize_I_f.smt2,no features,,,,,,,
+passify,aiming-low-example39.heyvl::loopiter_lt_infty.smt2,no features,,,,,,,
+passify,aiming-low-example39.heyvl::lower_bound.smt2,LIRA,arith,1,1,1,0,0,1
+passify,aiming-low-example39.heyvl::lt_infinity.smt2,no features,,,,,,,
+passify,aiming-low-example39.heyvl::past.smt2,LIRA,arith,1,1,1,0,0,1
+passify,<generated>::geometric_conditional_difference_bounded_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,<generated>::geometric_invariant_finite_0.smt2,no features,,,,,,,
+passify,<generated>::geometric_lower_bound_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,<generated>::geometric_lt_infinity_0.smt2,no features,,,,,,,
+passify,<generated>::geometric_past_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,annotated.heyvl::geometric.smt2,LIRA,arith,1,1,0,0,0,1
+passify,<generated>::biasdir_conditional_difference_bounded_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,<generated>::biasdir_invariant_finite_0.smt2,no features,,,,,,,
+passify,<generated>::biasdir_lower_bound_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,<generated>::biasdir_lt_infinity_0.smt2,no features,,,,,,,
+passify,<generated>::biasdir_past_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,ost_cdb_guard_states.heyvl::biasdir.smt2,LIRA,arith,1,1,1,0,0,1
+passify,<generated>::countdown_past_bounded_on_exit_0.smt2,NIRA,arith,1,1,0,1,0,1
+passify,<generated>::countdown_past_decreases_0.smt2,NIRA,arith,1,1,1,1,0,1
+passify,<generated>::countdown_past_k_bounded_by_invariant_0.smt2,NIRA,arith,1,1,0,1,0,1
+passify,annotated.heyvl::countdown.smt2,LIRA,arith,1,1,0,0,0,1
+passify,past.heyvl::condition_1.smt2,NIRA,arith,1,1,0,1,0,1
+passify,past.heyvl::condition_2.smt2,NIRA,arith,1,1,0,1,0,1
+passify,past.heyvl::condition_3.smt2,NIRA,arith,1,1,1,1,0,1
+passify,noisy_or.heyvl::noisy_or.smt2,LRA,arith,0,1,1,0,0,1
+passify,six-sided-die.heyvl::die_wlp.smt2,LRA,arith,0,1,1,0,0,1
+passify,six-sided-die.heyvl::die_wp.smt2,LRA,arith,0,1,1,0,0,1
+passify,2drwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,C4B_t303.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,bayesian_network.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,brp1.heyvl::main.smt2,NIRA,arith,1,1,1,63,0,1
+passify,brp2.heyvl::main.smt2,NIRA,arith,1,1,1,4095,0,1
+passify,condand.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,<generated>::main_I_wp_subinvariant_0.smt2,NIRA,arith,1,1,0,1,0,2
+passify,<generated>::main_V_awp_superinvariant_0.smt2,NIRA,arith,1,1,0,3,0,2
+passify,<generated>::main_decrease_conditions_0.smt2,no features,,,,,,,
+passify,<generated>::main_prob_conditions_0.smt2,NRA,arith,0,1,0,2,0,2
+passify,<generated>::main_progress_condition_0.smt2,NIRA,arith,1,1,0,4,0,2
+passify,esc_spline_ast.heyvl::main.smt2,LIA,arith,1,0,0,0,0,1
+passify,fcall.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,geo1.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,hyper.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,linear01.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,nested-rabin.heyvl::main.smt2,NIRA,arith,1,1,1,115,0,1
+passify,prdwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,prspeed.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,rabin1.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,rabin1_wlp.heyvl::main.smt2,no features,,,,,,,
+passify,rabin2.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,rabin2_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,rdspeed.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,rdwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute-geo2_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute-geo3.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute-geo3_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute-rabin4_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute-rabin5_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute-unif_gen1_bmc.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,sprdwalk.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,test_omega.heyvl::condition_1.smt2,NIRA,arith,1,1,0,1,0,1
+passify,test_omega.heyvl::condition_2.smt2,NIRA,arith,1,1,0,2,0,1
+passify,<generated>::main_conditional_difference_bounded_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,<generated>::main_invariant_finite_0.smt2,no features,,,,,,,
+passify,<generated>::main_lower_bound_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,<generated>::main_lt_infinity_0.smt2,no features,,,,,,,
+passify,<generated>::main_past_0.smt2,LIRA,arith,1,1,1,0,0,1
+passify,test_ost.heyvl::main.smt2,LIA,arith,1,0,0,0,0,1
+passify,<generated>::main_past_bounded_on_exit_0.smt2,NIRA,arith,1,1,0,1,0,1
+passify,<generated>::main_past_decreases_0.smt2,NIRA,arith,1,1,1,1,0,1
+passify,<generated>::main_past_k_bounded_by_invariant_0.smt2,NIRA,arith,1,1,0,1,0,1
+passify,test_past.heyvl::main.smt2,no features,,,,,,,
+passify,unif_gen1.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen1_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen2.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen2_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen3.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen3_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen4.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1
+passify,unif_gen4_wlp.heyvl::main.smt2,LIRA,arith,1,1,1,0,0,1

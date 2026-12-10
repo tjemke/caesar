@@ -1,0 +1,105 @@
+file,transition,extrapolated,consts_np,consts_p,solved_np,solved_p,med_wall_np,med_wall_p,wall_ratio,med_sat_ms_np,med_sat_ms_p,sat_ratio
+abs,parse error -> parse error,,,,0/25,0/25,60.00,60.00,1.00,,,
+brp_10,LIRA -> LIRA,,6,60446,25/25,0/25,9.27,60.49,6.52,8732,,
+brp_12,LIRA -> LIRA,yes,6,266246,21/25,0/25,35.87,60.66,1.69,31927,,
+brp_2,LIRA -> LIRA,,6,134,25/25,25/25,0.06,0.07,1.20,4,11,2.79
+brp_4,LIRA -> LIRA,,6,653,25/25,25/25,0.08,0.39,5.03,15,298,20.24
+brp_6,LIRA -> LIRA,,6,3011,25/25,24/25,0.21,22.00,102.82,129,20571,159.09
+brp_8,LIRA -> LIRA,,6,13580,25/25,0/25,1.10,60.17,54.90,927,,
+coupon_collector_2_u2,decided -> decided,,0,0,25/25,25/25,0.06,0.05,0.96,0,0,1.00
+coupon_collector_3_u2,decided -> decided,,0,0,25/25,25/25,0.06,0.06,1.00,0,0,1.00
+coupon_collector_3_u3,decided -> decided,,0,0,25/25,25/25,0.06,0.06,1.03,0,0,1.00
+coupon_collector_4_u3,decided -> decided,,0,0,25/25,25/25,0.45,0.46,1.03,1,1,1.12
+coupon_collector_4_u4,decided -> decided,,0,0,25/25,25/25,3.71,3.63,0.98,1,1,1.00
+diverging2,Q:NRA -> Q:NIRA,,6,12,0/25,0/25,60.61,60.62,1.00,,,
+geo_grid_2,LIRA -> LIRA,,3,2359,25/25,0/25,0.09,60.07,645.90,12,,
+geo_grid_3,LIRA -> LIRA,,3,38279,25/25,0/25,0.49,60.40,124.28,60,,
+geo_grid_4,LIRA -> LIRA,yes,3,,25/25,0/25,6.65,60.74,9.13,166,,
+geo_grid_5,LIRA -> LIRA,yes,,,0/25,0/25,60.78,60.65,1.00,,,
+grid_2,decided -> LIRA,,0,76,25/25,25/25,0.06,0.07,1.24,1,11,14.25
+grid_3,decided -> LIRA,,0,336,25/25,0/25,0.06,60.05,1091.84,1,,
+grid_4,decided -> LIRA,,0,1452,25/25,0/25,0.06,60.06,1000.98,1,,
+grid_6,decided -> LIRA,,0,26396,25/25,0/25,0.14,60.24,433.42,1,,
+grid_8,decided -> LIRA,yes,0,,25/25,0/25,1.42,60.71,42.72,2,,
+grid_cond_wlp_2,decided -> LIRA,,0,76,25/25,25/25,0.06,0.06,1.16,2,5,2.50
+grid_cond_wlp_3,decided -> LIRA,,0,336,25/25,25/25,0.06,0.12,2.05,5,40,8.12
+grid_cond_wlp_4,decided -> LIRA,,0,1452,25/25,25/25,0.07,0.52,7.41,6,376,63.78
+grid_cond_wlp_6,decided -> LIRA,,0,26396,25/25,0/25,0.32,60.27,188.33,89,,
+grid_cond_wlp_8,decided -> LIRA,yes,0,,25/25,0/25,3.85,60.69,15.78,1162,,
+grid_cond_wp_2,decided -> LIRA,,0,76,25/25,25/25,0.06,0.06,1.07,1,4,5.57
+grid_cond_wp_3,decided -> LIRA,,0,336,25/25,25/25,0.05,0.10,1.87,1,28,35.62
+grid_cond_wp_4,decided -> LIRA,,0,1452,25/25,25/25,0.06,5.58,90.03,1,5434,5434.20
+grid_cond_wp_6,decided -> LIRA,,0,26396,25/25,0/25,0.16,60.26,386.29,2,,
+grid_cond_wp_8,decided -> LIRA,yes,0,,25/25,0/25,1.85,60.69,32.72,3,,
+irwin_hall10,LRA -> NIRA,,13,42,25/25,25/25,0.10,3.09,30.61,43,3033,70.70
+irwin_hall16,LRA -> NIRA,,19,60,25/25,7/25,2.61,60.05,23.03,2552,8789,3.44
+irwin_hall2,LRA -> NIRA,,5,18,25/25,25/25,0.05,0.06,1.04,2,4,2.21
+irwin_hall32,LRA -> NIRA,,35,108,0/25,0/25,60.06,60.05,1.00,,,
+irwin_hall4,LRA -> NIRA,,7,24,25/25,25/25,0.06,0.07,1.25,3,19,6.03
+irwin_hall8,LRA -> NIRA,,11,36,25/25,25/25,0.07,0.52,7.44,14,458,31.56
+lossy_sum_10,LIRA+lists -> LIRA+lists,,1,27646,25/25,0/25,0.29,60.27,207.82,86,,
+lossy_sum_12,LIRA+lists -> LIRA+lists,,1,126974,25/25,0/25,1.87,60.61,32.48,1031,,
+lossy_sum_5,LIRA+lists -> LIRA+lists,,1,542,25/25,0/25,0.06,60.05,1017.83,2,,
+lossy_sum_8,LIRA+lists -> LIRA+lists,,1,5886,25/25,0/25,0.10,60.09,594.99,11,,
+lshift_10,passify no-op,,1,1,25/25,25/25,1.01,1.02,1.01,1,1,0.93
+lshift_20,passify no-op,yes,,,0/25,0/25,60.59,60.58,1.00,,,
+lshift_40,passify no-op,yes,,,0/25,0/25,60.55,60.54,1.00,,,
+lshift_5,passify no-op,,1,1,25/25,25/25,0.06,0.06,0.98,1,1,1.00
+monte_carlo_pi16,NRA -> NIRA,,275,1072,25/25,0/25,13.10,60.09,4.59,12964,,
+monte_carlo_pi2,NRA -> NIRA,,9,36,25/25,25/25,0.07,0.09,1.32,5,25,4.56
+monte_carlo_pi32,NRA -> NIRA,,1059,4075,0/25,0/25,60.09,60.39,1.00,,,
+monte_carlo_pi4,NRA -> NIRA,,23,93,25/25,0/25,0.08,60.05,732.30,16,,
+monte_carlo_pi8,NRA -> NIRA,,75,298,25/25,0/25,0.21,60.05,291.53,118,,
+multiply,NIRA -> NIRA,,4,10,25/25,25/25,0.06,0.06,1.05,4,5,1.18
+nondet_brp_10,passify no-op,yes,,,0/25,0/25,60.74,60.75,1.00,,,
+nondet_brp_12,passify no-op,yes,,,0/25,0/25,60.73,60.74,1.00,,,
+nondet_brp_2,passify no-op,,6,6,25/25,25/25,0.07,0.07,1.00,6,4,0.72
+nondet_brp_4,passify no-op,,6,6,25/25,25/25,0.24,0.23,0.97,42,43,1.02
+nondet_brp_6,passify no-op,,6,6,25/25,25/25,3.06,3.18,1.04,424,488,1.15
+nondet_brp_8,passify no-op,yes,,,22/25,23/25,51.76,48.92,0.95,4607,6224,1.35
+nondet_geo_grid_2,passify no-op,,3,3,25/25,25/25,0.24,0.23,0.97,23,21,0.89
+nondet_geo_grid_3,passify no-op,,3,3,25/25,25/25,5.84,5.77,0.99,84,88,1.05
+nondet_geo_grid_4,passify no-op,yes,,,0/25,0/25,60.77,60.77,1.00,,,
+nondet_geo_grid_5,passify no-op,yes,,,0/25,0/25,60.75,60.76,1.00,,,
+nondet_grid_2,passify no-op,,0,0,25/25,25/25,0.05,0.05,1.00,0,0,1.00
+nondet_grid_3,passify no-op,,0,0,25/25,25/25,0.05,0.05,1.02,0,0,1.00
+nondet_grid_4,passify no-op,,0,0,25/25,25/25,0.06,0.06,0.98,1,0,0.83
+nondet_grid_6,passify no-op,,0,0,25/25,25/25,0.11,0.11,1.02,1,1,1.00
+nondet_grid_8,passify no-op,,0,0,25/25,25/25,0.89,0.89,1.00,1,1,1.00
+nondet_grow_16,passify no-op,yes,,,0/25,0/25,60.55,60.55,1.00,,,
+nondet_grow_2,passify no-op,,2,2,25/25,25/25,0.06,0.06,1.02,2,2,1.00
+nondet_grow_4,passify no-op,,2,2,25/25,25/25,0.07,0.07,1.00,15,15,1.02
+nondet_grow_8,passify no-op,yes,,,0/25,0/25,60.55,60.55,1.00,,,
+plane_10,decided -> NIRA,,0,314,25/25,2/25,0.06,60.10,1092.67,0,2870,7175.75
+plane_20,decided -> NIRA,,0,1234,25/25,0/25,0.06,60.21,971.13,0,,
+plane_5,decided -> NIRA,,0,79,25/25,25/25,0.06,0.25,4.58,0,196,391.80
+plane_50,decided -> NIRA,,0,7594,25/25,0/25,0.10,60.12,572.55,1,,
+rabin_1,LIRA -> LIRA,,5,6207,25/25,25/25,0.12,1.56,13.43,7,822,117.50
+rabin_2,LIRA -> LIRA,yes,5,167497,25/25,0/25,1.72,60.62,35.32,23,,
+rabin_3,LIRA -> LIRA,yes,,,0/25,0/25,60.64,60.60,1.00,,,
+refute_brp_cond_wlp_10,LIRA -> LIRA,,4,59407,25/25,1/25,0.33,60.59,185.85,10,36029,3464.30
+refute_brp_cond_wlp_3,LIRA -> LIRA,,4,203,25/25,25/25,0.06,0.08,1.42,2,10,4.45
+refute_brp_cond_wlp_5,LIRA -> LIRA,,4,1130,25/25,25/25,0.06,0.25,3.88,4,72,19.94
+rshift_10,passify no-op,,1,1,25/25,25/25,1.01,1.01,1.00,2,2,1.05
+rshift_2,passify no-op,,1,1,25/25,25/25,0.05,0.06,1.04,1,1,1.11
+rshift_4,passify no-op,,1,1,25/25,25/25,0.06,0.06,1.02,1,1,1.00
+rshift_6,passify no-op,,1,1,25/25,25/25,0.07,0.07,1.06,1,2,1.07
+rshift_8,passify no-op,,1,1,25/25,25/25,0.17,0.17,0.99,2,2,0.95
+tortoise_hare16,LRA -> NIRA,,21,168,0/25,0/25,60.05,60.05,1.00,,,
+tortoise_hare2,decided -> decided,,0,0,25/25,25/25,0.05,0.05,1.02,1,1,1.14
+tortoise_hare32,LRA -> NIRA,,37,312,0/25,0/25,60.05,60.05,1.00,,,
+tortoise_hare4,LRA -> NIRA,,9,60,25/25,25/25,0.06,0.09,1.44,7,34,5.01
+tortoise_hare8,LRA -> NIRA,,13,96,25/25,25/25,0.19,1.21,6.23,140,1148,8.19
+uniform_grid_walk_2,decided -> LIRA,,0,321,25/25,25/25,0.06,0.42,7.69,1,346,432.37
+uniform_grid_walk_3,decided -> LIRA,,0,4611,25/25,0/25,0.07,60.10,883.79,1,,
+uniform_grid_walk_4,decided -> LIRA,,0,96045,25/25,0/25,0.32,60.59,188.74,1,,
+uniform_grid_walk_5,decided -> LIRA,yes,0,,25/25,0/25,7.80,60.70,7.79,2,,
+uniform_grid_walk_6,? -> LIRA,yes,,,0/25,0/25,60.75,60.69,1.00,,,
+uniform_grid_walk_cond_wlp_2,decided -> LIRA,,0,1053,25/25,25/25,0.06,0.15,2.35,1,24,21.91
+uniform_grid_walk_cond_wlp_3,decided -> LIRA,,0,31875,25/25,25/25,0.28,6.96,24.67,2,4394,2745.94
+uniform_grid_walk_cond_wlp_4,decided -> LIRA,yes,0,,25/25,0/25,9.63,60.69,6.30,2,,
+uniform_grid_walk_cond_wlp_5,? -> LIRA,yes,,,0/25,0/25,60.77,60.70,1.00,,,
+uniform_grid_walk_cond_wp_2,decided -> LIRA,,0,1053,25/25,0/25,0.06,60.06,1035.48,1,,
+uniform_grid_walk_cond_wp_3,decided -> LIRA,,0,31875,25/25,0/25,0.21,60.34,283.31,1,,
+uniform_grid_walk_cond_wp_4,decided -> LIRA,yes,0,,25/25,0/25,6.63,60.69,9.16,2,,
+uniform_grid_walk_cond_wp_5,? -> LIRA,yes,,,0/25,0/25,60.86,60.70,1.00,,,

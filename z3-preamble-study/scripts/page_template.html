@@ -1,0 +1,305 @@
+<title>Caesar Z3 Preamble Study</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap">
+<style>
+/* Layout: one reading column (~70ch) for prose; tables and the solver diagram break out to a wider measure. */
+:root {
+  --bg: #f6f7f5;
+  --panel: #ffffff;
+  --fg: #1b2226;
+  --muted: #5b676d;
+  --rule: #d9dedb;
+  --accent: #116a73;
+  --accent-soft: #e2f0ef;
+  --good: #1d7a45;
+  --good-bg: #e3f3e8;
+  --bad: #b3401f;
+  --bad-bg: #fbe8e1;
+  --gap-bg: #f1ece4;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171a; --panel: #192024; --fg: #dde4e6; --muted: #93a1a7; --rule: #2c363b;
+    --accent: #5cc2c9; --accent-soft: #173336; --good: #6fd197; --good-bg: #163323;
+    --bad: #f0906f; --bad-bg: #3a2119; --gap-bg: #2a2620; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171a; --panel: #192024; --fg: #dde4e6; --muted: #93a1a7; --rule: #2c363b;
+  --accent: #5cc2c9; --accent-soft: #173336; --good: #6fd197; --good-bg: #163323;
+  --bad: #f0906f; --bad-bg: #3a2119; --gap-bg: #2a2620; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+main { max-width: 68rem; margin: 0 auto; display: grid; gap: 3rem; }
+.prose { max-width: 44rem; }
+.prose > * + * { margin-top: 0.9rem; }
+header { display: grid; gap: 0.6rem; }
+.eyebrow { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); letter-spacing: 0.04em; }
+h1 { font-family: var(--cond); font-weight: 600; font-size: clamp(2rem, 5vw, 2.9rem); line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--cond); font-weight: 600; font-size: 1.55rem; line-height: 1.2; margin: 0 0 0.4rem; text-wrap: balance; }
+h3 { font-size: 1.05rem; font-weight: 600; margin: 1.6rem 0 0.4rem; }
+p, li { margin: 0; }
+ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.45rem; }
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+code { background: var(--accent-soft); padding: 0.05em 0.3em; border-radius: 3px; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+.lede { font-size: 1.1rem; color: var(--muted); max-width: 44rem; }
+section { display: grid; gap: 1rem; min-width: 0; }
+
+/* the three answers */
+.answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
+.answer { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 1.1rem 1.2rem; display: grid; gap: 0.5rem; align-content: start; }
+.answer .q { font-size: 0.82rem; color: var(--muted); }
+.answer .a { font-family: var(--cond); font-weight: 600; font-size: 1.2rem; line-height: 1.25; }
+.answer .a.yes { color: var(--accent); }
+.answer p { font-size: 0.94rem; }
+
+/* solver diagram */
+.stack { display: grid; gap: 0.75rem; }
+.entry { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
+.entry b { color: var(--fg); font-weight: 500; }
+.lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1rem; }
+.lane { border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); padding: 1rem; display: grid; gap: 0.7rem; align-content: start; min-width: 0; }
+.lane.caesar { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.lane h3 { margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.tag { font-family: var(--mono); font-size: 0.72rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.1rem 0.45rem; border-radius: 3px; background: var(--accent-soft); color: var(--accent); }
+.lane .when { font-size: 0.88rem; color: var(--muted); }
+.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; }
+.steps li { font-family: var(--mono); font-size: 0.82rem; padding: 0.3rem 0.55rem; border-radius: 4px; background: var(--bg); border: 1px solid var(--rule); display: flex; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; }
+.steps li span { color: var(--muted); font-family: var(--sans); font-size: 0.78rem; }
+.steps li.missing { background: var(--gap-bg); border-style: dashed; color: var(--muted); text-decoration: line-through; text-decoration-color: var(--bad); }
+.steps li.missing span { text-decoration: none; }
+.steps li.core { border-color: var(--accent); }
+
+/* tables */
+.tw { overflow-x: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 0.42rem 0.65rem; text-align: left; border-bottom: 1px solid var(--rule); white-space: nowrap; vertical-align: top; }
+thead th { font-size: 0.74rem; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; vertical-align: bottom; background: var(--panel); }
+tbody th { font-family: var(--mono); font-weight: 400; font-size: 0.82rem; }
+tbody tr:last-child > * { border-bottom: 0; }
+td { font-family: var(--mono); font-size: 0.82rem; }
+td.h { color: var(--muted); }
+td .frac { display: inline-block; min-width: 3.1em; }
+td .max { color: var(--muted); }
+td .na { color: var(--muted); }
+td .err { color: var(--bad); }
+td.better { background: var(--good-bg); color: var(--good); }
+td.worse { background: var(--bad-bg); color: var(--bad); }
+td.better .max, td.worse .max { color: inherit; opacity: 0.75; }
+table.plain td { white-space: normal; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; font-size: 0.84rem; color: var(--muted); align-items: center; }
+.sw { display: inline-block; width: 0.9rem; height: 0.9rem; border-radius: 2px; vertical-align: -0.12rem; margin-right: 0.35rem; }
+.sw.better { background: var(--good-bg); border: 1px solid var(--good); }
+.sw.worse { background: var(--bad-bg); border: 1px solid var(--bad); }
+.note { font-size: 0.9rem; color: var(--muted); max-width: 48rem; }
+
+.callout { border-left: 3px solid var(--bad); background: var(--panel); padding: 0.8rem 1rem; border-radius: 0 6px 6px 0; max-width: 48rem; font-size: 0.95rem; }
+.callout.info { border-left-color: var(--accent); }
+dl.vars { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 1rem; margin: 0; font-size: 0.92rem; }
+dl.vars dt { font-family: var(--mono); font-size: 0.84rem; color: var(--accent); }
+dl.vars dd { margin: 0; min-width: 0; }
+@media (max-width: 560px) {
+  dl.vars { grid-template-columns: 1fr; }
+  dl.vars dd { margin-bottom: 0.4rem; }
+}
+footer { font-size: 0.84rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 1rem; }
+</style>
+
+<main>
+<header>
+  <div class="eyebrow">passify-bench · Z3 4.15.1 (z3.rs 8ae4720) · run 2026-12-09</div>
+  <h1>Caesar Z3 Preamble Study</h1>
+  <p class="lede">What Caesar's queries look like by the time Z3 solves them, which preprocessing they skip, and what happens on the slow passified programs when that preprocessing is added back.</p>
+</header>
+
+<section aria-labelledby="ans">
+  <h2 id="ans">Findings</h2>
+  <div class="answers">
+    <div class="answer">
+      <div class="q">Two solver stacks, and Caesar always lands in the incremental one?</div>
+      <div class="a yes">Confirmed</div>
+      <p><code>Z3_mk_solver</code> returns a combined solver. Caesar pushes twice before its first check, which switches it to the incremental SMT core for every check: the final query and all unfolder checks, with and without passification.</p>
+    </div>
+    <div class="answer">
+      <div class="q">Does the incremental solver skip simplifications?</div>
+      <div class="a yes">Yes: solve-eqs, ctx-simplify, elim-uncnstr and more</div>
+      <p>The non-incremental path runs Z3's tactic preamble before the SMT core. The incremental path only runs the core's own light rewriting. The skipped preamble explains the difference; the SMT core's configuration doesn't.</p>
+    </div>
+    <div class="answer">
+      <div class="q">Does adding them back help the slow passified examples?</div>
+      <div class="a">Partly. No timeout case is fixed.</div>
+      <p>Clear wins on irwin_hall16 (2/10 → 10/10), irwin_hall10, tortoise_hare8 and uniform_grid_walk_cond_wlp_3. A clear regression on rabin_1, a milder one on grid_cond_wp_4, and 0.2–0.7 s overhead on tiny queries. None of the 12 passify-timeout files is solved.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="stack">
+  <h2 id="stack">How Caesar's query reaches Z3</h2>
+  <div class="stack">
+    <div class="entry"><b>Z3_mk_solver</b> → mk_smt_strategic_solver_factory → <b>combined_solver</b>(solver 1, solver 2)</div>
+    <div class="lanes">
+      <div class="lane">
+        <h3>Solver 1 <span class="tag">non-incremental</span></h3>
+        <p class="when">Used while no push, assertion after a check, or assumption check has happened. Caesar never reaches it.</p>
+        <ul class="steps">
+          <li>simplify <span>+ logic probes; none match here</span></li>
+          <li>propagate-values</li>
+          <li>ctx-simplify <span>max_depth 30, max_steps 5M</span></li>
+          <li>simplify <span>pull_cheap_ite, hoist_ite, local_ctx</span></li>
+          <li>solve-eqs <span>eliminates x = t</span></li>
+          <li>lia2card <span>max_range 1</span></li>
+          <li>elim-uncnstr</li>
+          <li class="core">smt core <span>CFG_AUTO setup</span></li>
+        </ul>
+      </div>
+      <div class="lane caesar">
+        <h3>Solver 2 <span class="tag">incremental · Caesar's path</span></h3>
+        <p class="when"><code>SliceSolver::new</code> calls <code>push</code> twice before the first check, even with <code>--no-slice-error</code>.</p>
+        <ul class="steps">
+          <li class="missing">ctx-simplify <span>skipped</span></li>
+          <li class="missing">simplify with ite pulling <span>skipped</span></li>
+          <li class="missing">solve-eqs <span>skipped</span></li>
+          <li class="missing">lia2card <span>skipped</span></li>
+          <li class="missing">elim-uncnstr <span>skipped</span></li>
+          <li>asserted_formulas::reduce <span>propagate_values, nnf/cnf, lift_ite, elim_term_ite, qe_lite</span></li>
+          <li class="core">smt core <span>CFG_LOGIC, generic setup</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="prose">
+    <h3>Evidence</h3>
+    <ul>
+      <li>Code: Z3 4.15.1 <code>combined_solver.cpp</code> switches to incremental mode on <code>push</code>; Caesar's <code>src/slicing/solver.rs</code> pushes twice in <code>SliceSolver::new</code>, after <code>into_proof_query</code> and before any check. The unfolder (<code>src/opt/unfolder.rs</code>) also uses native incremental sessions.</li>
+      <li>Runtime: with <code>--z3-verbose 15</code>, grid_3 reports only <code>using solver 2</code> in all four bench modes, passify and no-passify. irwin_hall10 shows 88 checks, all on solver 2.</li>
+      <li>Solver 1 does run when the final query is sent without a push (<code>emulated</code> below): the verbose log then shows one <code>using solver 1</code> plus the solve-eqs and ctx-simplify steps, while the unfolder's 87 checks stay on solver 2.</li>
+      <li>The preamble, not the core configuration, makes the difference: on dumped queries, the SMT core alone with auto configuration behaves like the incremental path, and preamble + core behaves like solver 1 (table below).</li>
+    </ul>
+  </div>
+</section>
+
+<section aria-labelledby="fam">
+  <h2 id="fam">Why the effect depends on the program family</h2>
+  <div class="prose">
+    <p>Passified queries consist of SSA variables, <code>(&gt;= v 0)</code> bounds as top-level assertions for UInt variables, and one large formula. Where the defining equations <code>x' = e</code> end up decides whether solve-eqs can use them.</p>
+    <ul>
+      <li><b>wp families</b>: the equations sit inside Real-valued guards such as <code>(ite (and (= a_3_0 (+ 1 a_2_0)) …) X 0.0)</code>. No Z3 preprocessing step reaches them, and solve-eqs eliminates only 2–5 variables. This holds for grid_3, grid_cond_wp_4/6, lossy_sum_5, plane_20, uniform_grid_walk_3, uniform_grid_walk_cond_wp_2, brp_6/8, rabin_1, monte_carlo_pi4, irwin_hall10/16 and tortoise_hare8.</li>
+      <li><b>wlp families</b> (after boolify): the equations are Boolean <code>(not (= …))</code> literals, and solve-eqs' contextual solving uses them.</li>
+    </ul>
+  </div>
+  <div class="tw" style="max-width: 48rem">
+    <table class="plain">
+      <thead><tr><th>query</th><th>family</th><th><code>(not (= …</code> literals</th><th>Real <code>ite … 0.0</code></th><th>solve-eqs eliminations</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">uniform_grid_walk_cond_wlp_3</th><td>wlp</td><td>91,771</td><td>0</td><td>44,472</td></tr>
+        <tr><th scope="row">grid_cond_wlp_4</th><td>wlp</td><td>3,792</td><td>0</td><td>429</td></tr>
+        <tr><th scope="row">grid_cond_wlp_6</th><td>wlp</td><td>–</td><td>–</td><td>5,436 (still 209k exprs)</td></tr>
+        <tr><th scope="row">uniform_grid_walk_cond_wlp_2</th><td>wlp</td><td>–</td><td>–</td><td>1,386 (10,538 → 1,541 exprs)</td></tr>
+        <tr><th scope="row">uniform_grid_walk_3, grid_cond_wp_4</th><td>wp</td><td>2–3</td><td>624–646</td><td>2–5</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Inside Caesar: uniform_grid_walk_cond_wlp_3, seed 1</h3>
+  <p class="note">Expressions that reach the SMT core for the final query, and total Caesar wall time.</p>
+  <div class="tw" style="max-width: 48rem">
+    <table class="plain">
+      <thead><tr><th>variant</th><th>exprs at core</th><th>eliminated</th><th>total time</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">base (incremental)</th><td>319,854</td><td>–</td><td>12.8 s</td></tr>
+        <tr><th scope="row">incremental simplifier: solve-eqs</th><td>319,847</td><td>0</td><td>12.5 s</td></tr>
+        <tr><th scope="row">incremental simplifier: chain</th><td>309,222</td><td>27</td><td>11.0 s</td></tr>
+        <tr><th scope="row">emulated (solver 1)</th><td>38,024</td><td>44,472</td><td>7.1 s</td></tr>
+        <tr><th scope="row">pretactic solve-eqs</th><td>35,947</td><td>44,472 (0.3 s)</td><td>6.9 s</td></tr>
+        <tr><th scope="row">pretactic simplify, pv, se, eu</th><td>31,977</td><td>–</td><td>7.2 s</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout">solve-eqs removes the passified variables by substituting their definitions: the one-point rule, applied inside Z3. Under this project's research rules, gains from that step count toward the <code>--no-passify</code> baseline, not toward passification. The ctx-simplify and elim-uncnstr gains on the wp families don't come from that substitution.</div>
+</section>
+
+<section aria-labelledby="e2e">
+  <h2 id="e2e">End-to-end in Caesar</h2>
+  <div class="prose">
+    <p>Each run went through <code>passify_bench.py</code> (passify mode, <code>--z3-seed N</code>, <code>--mem 3000</code>, 60 s timeout) using a scratch build of Caesar with experiment hooks. All hooks act on the final query only; the unfolder is unchanged.</p>
+  </div>
+  <dl class="vars">
+    <dt>base</dt><dd>The scratch build with no hook active. Matches the host's passify results within noise.</dd>
+    <dt>emulated</dt><dd>Final query sent without a push, so Z3 uses solver 1 and its full preamble.</dd>
+    <dt>pre_se</dt><dd>solve-eqs applied once as a tactic; the result is asserted into a fresh incremental prover.</dd>
+    <dt>pre_full</dt><dd>simplify, propagate-values, ctx-simplify, solve-eqs, elim-uncnstr. <b>First run had a hook bug:</b> ctx-simplify ran without solver 1's caps and took 50–90 s on brp_6 and grid_cond_wlp_4.</dd>
+    <dt>pre_full_c</dt><dd>Same chain with ctx-simplify capped at depth 30 and 5M steps (the tactic then takes about 0.2 s). Use this column, not pre_full.</dd>
+  </dl>
+  <div class="legend">
+    <span>cell: solved/runs median/max seconds; timeouts don't count as solved</span>
+    <span><span class="sw better"></span>better than base</span>
+    <span><span class="sw worse"></span>worse than base</span>
+    <span>(≥15 pt solve rate, or ≥1.5× median and ≥0.3 s)</span>
+  </div>
+  <h3>Solvable and borderline files, 10 seeds</h3>
+  {{E2E_A}}
+  <p class="note">refute_brp_cond_wlp_10: the host CSV shows 25/25 only because its timeouts count as ok under XFAIL; only 1 run solved it. Z3 finds the counterexample in about 20 s, then error slicing (<code>slice_failing_binary_search</code>, about 32 s) pushes the run past 60 s. brp_6 under pre_full_c: the two failures are solver timeouts; the tactic itself took 0.23 s.</p>
+  <h3>Controls, 3 seeds</h3>
+  {{E2E_C}}
+  <p class="note">These queries are trivial (nondet_* and coupon are about 182 bytes); their time is spent unfolding. No variant should change them, and none does beyond noise.</p>
+  <h3>Passify-timeout files, 2 seeds</h3>
+  {{E2E_B}}
+  <p class="note">No variant solves any of these. A direct seed-1 sweep of the dumped queries through every Z3 configuration (incremental, non-incremental, preamble variants) also solved none. Their slowness has a cause other than the missing preprocessing. plane_10's one base solve matches the host's 2/25 rate and is noise.</p>
+</section>
+
+<section aria-labelledby="smt">
+  <h2 id="smt">Direct Z3 runs on dumped queries</h2>
+  <div class="prose">
+    <p>Queries dumped by Caesar's <code>--smt-dir</code> (passify mode), run through a small C driver linked against the same libz3 4.15.1. 10 seeds, 60 s timeout. Colored against the incremental column.</p>
+  </div>
+  {{SMT10}}
+  <p class="note">“smt core, no preamble” uses <code>check-sat-using smt</code> (auto configuration, no tactic preprocessing) and tracks the incremental column; adding the preamble is what moves the numbers. These times are Z3 alone, so they are lower than the Caesar end-to-end times.</p>
+  <h3>Which preamble step matters, 5 seeds</h3>
+  <p class="note">Colored against the full preamble: red means leaving steps out (or using only one) hurts.</p>
+  {{ABL}}
+  <ul class="note" style="padding-left: 1.2rem">
+    <li>solve-eqs drives uniform_grid_walk_cond_wlp_3 (only_se 1.0 s, drop_se 6.1 s).</li>
+    <li>ctx-simplify drives tortoise_hare8 (only_ctx 0.5 s) and also causes the rabin_1 regression (drop_ctx 1.0 s against 3.6 s with it).</li>
+    <li>irwin_hall16 needs the full preamble; no single step explains it. brp_6 is noisy, with most steps helping.</li>
+  </ul>
+</section>
+
+<section aria-labelledby="cav">
+  <h2 id="cav">Caveats and side findings</h2>
+  <div class="prose">
+    <ul>
+      <li>The pretactic hook may simplify away slice toggle variables. Verdicts are reliable (every run gave the expected verdict), but error slices and counterexample models from it are not.</li>
+      <li>Z3's incremental-safe simplifier API (<code>Z3_solver_add_simplifier</code>, <code>set-simplifier</code>) doesn't help: in incremental use, solve-eqs eliminated nothing on these queries. I didn't pin down why.</li>
+      <li>Z3 4.15.1 segfaults with the incremental simplifier <code>(then propagate-values solve-eqs)</code> on passified geo_grid_2, both standalone and inside Caesar. Z3 5.4.1 doesn't crash.</li>
+      <li>Lead, not verified: Z3 5.4.1's incremental core solved uniform_grid_walk_cond_wlp_3 in 1.4 s against 5.0 s for 4.15.1 (one instance, one seed).</li>
+      <li>Local runs used different hardware from the host runs, 3 parallel jobs on 4 cores, and <code>--mem 3000</code>. uniform_grid_walk_cond_wlp_4 was excluded: it runs out of memory (8 GB) before reaching the solver.</li>
+      <li>The ctx-simplify caps matter. Uncapped, it spends 88 s on brp_6 (try-for limit) and 52 s on grid_cond_wlp_4; capped, 0.24 s and 0.17 s.</li>
+    </ul>
+  </div>
+</section>
+
+<section aria-labelledby="repro">
+  <h2 id="repro">Reproducing</h2>
+  <div class="prose">
+    <p>The experiment hooks live in a scratch copy of Caesar; the /work sources were not modified. The hooks read these environment variables:</p>
+  </div>
+  <dl class="vars">
+    <dt>CAESAR_PROVER_MODE=emulated</dt><dd>Final query in emulated incremental mode: no Z3 push, so solver 1 runs.</dd>
+    <dt>CAESAR_PRETACTIC=a,b,c</dt><dd>Apply the comma-separated tactic chain once to the final query (try-for the remaining time), then assert the result into a fresh incremental prover. ctx-simplify gets depth 30 and 5M steps.</dd>
+    <dt>CAESAR_Z3_SIMPLIFIER=a,b</dt><dd>Attach an incremental simplifier chain to every solver; with <code>CAESAR_Z3_SIMPLIFIER_SCOPE=final</code>, only to the final query's solver.</dd>
+  </dl>
+  <div class="callout info">The scratch directory lives in a disposable VM and disappears with it. Copy anything you want to keep: the patched Caesar tree (<code>caesar/</code>, with git history), the CSVs (<code>e2e-*/all.csv</code>, <code>sweep10/</code>, <code>ablation/</code>), and the scripts (<code>e2e.sh</code>, <code>smtvar.py</code>, <code>e2e_summary.py</code>, <code>z3drv/z3drv.c</code>).</div>
+</section>
+
+<footer>Caesar at 81bbd6e, so passify behaves like the <code>legacy</code> preset (the default from 107c242b9 on); no passify flags passed. Host baseline: <code>runs-20261208-152829/passify-bench.csv</code> (25 seeds × 4 modes). Local runs: 2026-12-09.</footer>
+</main>

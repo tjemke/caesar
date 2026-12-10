@@ -1,0 +1,112 @@
+file,proc,no-passify,passify
+continuous-artifacts/diverging2.heyvl,diverging,Q:none [-] c=6 e=165,Q:none [-] c=12 e=223
+continuous-artifacts/irwin_hall10.heyvl,irwin_hall,"QF_LRA [LRA,LIRA] c=13 e=209",QF_NIRA [NIRA] c=42 e=380
+continuous-artifacts/irwin_hall16.heyvl,irwin_hall,"QF_LRA [LRA,LIRA] c=19 e=305",QF_NIRA [NIRA] c=60 e=560
+continuous-artifacts/irwin_hall2.heyvl,irwin_hall,"QF_LRA [LRA,LIRA] c=5 e=81",QF_NIRA [NIRA] c=18 e=140
+continuous-artifacts/irwin_hall32.heyvl,irwin_hall,"QF_LRA [LRA,LIRA] c=35 e=561",QF_NIRA [NIRA] c=108 e=1040
+continuous-artifacts/irwin_hall4.heyvl,irwin_hall,"QF_LRA [LRA,LIRA] c=7 e=113",QF_NIRA [NIRA] c=24 e=200
+continuous-artifacts/irwin_hall8.heyvl,irwin_hall,"QF_LRA [LRA,LIRA] c=11 e=177",QF_NIRA [NIRA] c=36 e=320
+continuous-artifacts/monte_carlo_pi16.heyvl,circle_loop,"QF_NRA [NRA,NIRA] c=275 e=2606",QF_NIRA [NIRA] c=1072 e=9300
+continuous-artifacts/monte_carlo_pi2.heyvl,circle_loop,"QF_NRA [NRA,NIRA] c=9 e=123",QF_NIRA [NIRA] c=36 e=301
+continuous-artifacts/monte_carlo_pi32.heyvl,circle_loop,"QF_NRA [NRA,NIRA] c=1059 e=9758",QF_NIRA [NIRA] c=4075 e=35008
+continuous-artifacts/monte_carlo_pi4.heyvl,circle_loop,"QF_NRA [NRA,NIRA] c=23 e=266",QF_NIRA [NIRA] c=93 e=824
+continuous-artifacts/monte_carlo_pi8.heyvl,circle_loop,"QF_NRA [NRA,NIRA] c=75 e=757",QF_NIRA [NIRA] c=298 e=2620
+continuous-artifacts/tortoise_hare16.heyvl,tortoise_hare,"QF_LRA [LRA,LIRA] c=21 e=480",QF_NIRA [NIRA] c=168 e=1040
+continuous-artifacts/tortoise_hare2.heyvl,tortoise_hare,"decided [LIA,LRA,LIRA] c=0 e=2","decided [LIA,LRA,LIRA] c=0 e=2"
+continuous-artifacts/tortoise_hare32.heyvl,tortoise_hare,"QF_LRA [LRA,LIRA] c=37 e=892",QF_NIRA [NIRA] c=312 e=1934
+continuous-artifacts/tortoise_hare4.heyvl,tortoise_hare,"QF_LRA [LRA,LIRA] c=9 e=170",QF_NIRA [NIRA] c=60 e=370
+continuous-artifacts/tortoise_hare8.heyvl,tortoise_hare,"QF_LRA [LRA,LIRA] c=13 e=274",QF_NIRA [NIRA] c=96 e=594
+flanagan-saxe/abs.heyvl,?,"no query (exit 1, 0.0s)","no query (exit 1, 0.0s)"
+tedds/brp_10.heyvl,brp_10,QF_LIRA [LIRA] c=6 e=2967,QF_LIRA [LIRA] c=60446 e=361994
+tedds/brp_12.heyvl,brp_12,QF_LIRA [LIRA] c=6 e=5068,QF_LIRA [LIRA] c=266246 e=1567962
+tedds/brp_2.heyvl,brp_2,QF_LIRA [LIRA] c=6 e=171,QF_LIRA [LIRA] c=134 e=880
+tedds/brp_4.heyvl,brp_4,QF_LIRA [LIRA] c=6 e=408,QF_LIRA [LIRA] c=653 e=4223
+tedds/brp_6.heyvl,brp_6,QF_LIRA [LIRA] c=6 e=858,QF_LIRA [LIRA] c=3011 e=18895
+tedds/brp_8.heyvl,brp_8,QF_LIRA [LIRA] c=6 e=1650,QF_LIRA [LIRA] c=13580 e=83037
+tedds/coupon_collector_2_u2.heyvl,coupon_collector_2_u2,"decided [LIA,LRA,LIRA] c=0 e=2","decided [LIA,LRA,LIRA] c=0 e=2"
+tedds/coupon_collector_3_u2.heyvl,coupon_collector_3_u2,"decided [LIA,LRA,LIRA] c=0 e=2","decided [LIA,LRA,LIRA] c=0 e=2"
+tedds/coupon_collector_3_u3.heyvl,coupon_collector_3_u3,"decided [LIA,LRA,LIRA] c=0 e=2","decided [LIA,LRA,LIRA] c=0 e=2"
+tedds/coupon_collector_4_u3.heyvl,coupon_collector_4_u3,"decided [LIA,LRA,LIRA] c=0 e=2","decided [LIA,LRA,LIRA] c=0 e=2"
+tedds/coupon_collector_4_u4.heyvl,coupon_collector_4_u4,"decided [LIA,LRA,LIRA] c=0 e=2","decided [LIA,LRA,LIRA] c=0 e=2"
+tedds/geo_grid_2.heyvl,geo_grid_2,QF_LIRA [LIRA] c=3 e=220,QF_LIRA [LIRA] c=2359 e=14139
+tedds/geo_grid_3.heyvl,geo_grid_3,QF_LIRA [LIRA] c=3 e=387,QF_LIRA [LIRA] c=38279 e=229431
+tedds/geo_grid_4.heyvl,?,,"no query (exit 3, 67.6s)"
+tedds/geo_grid_4.heyvl,geo_grid_4,QF_LIRA [LIRA] c=3 e=600,
+tedds/geo_grid_5.heyvl,?,"no query (exit 3, 38.0s)","no query (exit 3, 109.8s)"
+tedds/grid_2.heyvl,grid_2,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=76 e=418
+tedds/grid_3.heyvl,grid_3,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=336 e=1834
+tedds/grid_4.heyvl,grid_4,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=1452 e=7922
+tedds/grid_6.heyvl,grid_6,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=26396 e=144260
+tedds/grid_8.heyvl,?,,"no query (exit 3, 31.8s)"
+tedds/grid_8.heyvl,grid_8,"decided [LIA,LRA,LIRA] c=0 e=2",
+tedds/grid_cond_wlp_2.heyvl,grid_cond_wlp_2,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=76 e=661
+tedds/grid_cond_wlp_3.heyvl,grid_cond_wlp_3,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=336 e=2991
+tedds/grid_cond_wlp_4.heyvl,grid_cond_wlp_4,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=1452 e=12902
+tedds/grid_cond_wlp_6.heyvl,grid_cond_wlp_6,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=26396 e=232185
+tedds/grid_cond_wlp_8.heyvl,?,,"no query (exit 3, 32.1s)"
+tedds/grid_cond_wlp_8.heyvl,grid_cond_wlp_8,"decided [LIA,LRA,LIRA] c=0 e=2",
+tedds/grid_cond_wp_2.heyvl,grid_cond_wp_2,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=76 e=478
+tedds/grid_cond_wp_3.heyvl,grid_cond_wp_3,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=336 e=2063
+tedds/grid_cond_wp_4.heyvl,grid_cond_wp_4,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=1452 e=8751
+tedds/grid_cond_wp_6.heyvl,grid_cond_wp_6,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=26396 e=155337
+tedds/grid_cond_wp_8.heyvl,?,,"no query (exit 3, 35.0s)"
+tedds/grid_cond_wp_8.heyvl,grid_cond_wp_8,"decided [LIA,LRA,LIRA] c=0 e=2",
+tedds/lossy_sum_10.heyvl,lossy_sum_10,QF_none [-] c=1 e=8267,QF_none [-] c=27646 e=153658
+tedds/lossy_sum_12.heyvl,lossy_sum_12,QF_none [-] c=1 e=36953,QF_none [-] c=126974 e=704584
+tedds/lossy_sum_5.heyvl,lossy_sum_5,QF_none [-] c=1 e=216,QF_none [-] c=542 e=3063
+tedds/lossy_sum_8.heyvl,lossy_sum_8,QF_none [-] c=1 e=1853,QF_none [-] c=5886 e=32812
+tedds/lshift_10.heyvl,lshift_10,QF_none [-] c=1 e=31,QF_none [-] c=1 e=31
+tedds/lshift_20.heyvl,?,"no query (exit 3, 120.5s)","no query (exit 3, 122.1s)"
+tedds/lshift_40.heyvl,?,"no query (exit 2, 300.5s)","no query (exit 2, 300.5s)"
+tedds/lshift_5.heyvl,lshift_5,QF_none [-] c=1 e=31,QF_none [-] c=1 e=31
+tedds/multiply.heyvl,multiply,QF_NIRA [NIRA] c=4 e=62,QF_NIRA [NIRA] c=10 e=87
+tedds/nondet_brp_10.heyvl,?,"no query (exit 3, 44.2s)","no query (exit 3, 44.3s)"
+tedds/nondet_brp_12.heyvl,?,"no query (exit 3, 45.3s)","no query (exit 3, 45.7s)"
+tedds/nondet_brp_2.heyvl,nondet_brp_2,QF_LIRA [LIRA] c=6 e=235,QF_LIRA [LIRA] c=6 e=235
+tedds/nondet_brp_4.heyvl,nondet_brp_4,QF_LIRA [LIRA] c=6 e=620,QF_LIRA [LIRA] c=6 e=620
+tedds/nondet_brp_6.heyvl,nondet_brp_6,QF_LIRA [LIRA] c=6 e=1388,QF_LIRA [LIRA] c=6 e=1388
+tedds/nondet_brp_8.heyvl,?,"no query (exit 3, 32.7s)","no query (exit 3, 33.6s)"
+tedds/nondet_geo_grid_2.heyvl,nondet_geo_grid_2,QF_LIRA [LIRA] c=3 e=302,QF_LIRA [LIRA] c=3 e=302
+tedds/nondet_geo_grid_3.heyvl,nondet_geo_grid_3,QF_LIRA [LIRA] c=3 e=542,QF_LIRA [LIRA] c=3 e=542
+tedds/nondet_geo_grid_4.heyvl,?,"no query (exit 3, 35.3s)","no query (exit 3, 36.0s)"
+tedds/nondet_geo_grid_5.heyvl,?,"no query (exit 3, 36.7s)","no query (exit 3, 36.2s)"
+tedds/nondet_grid_2.heyvl,nondet_grid_2,"decided [LIA,LRA,LIRA] c=0 e=2","decided [LIA,LRA,LIRA] c=0 e=2"
+tedds/nondet_grid_3.heyvl,nondet_grid_3,"decided [LIA,LRA,LIRA] c=0 e=2","decided [LIA,LRA,LIRA] c=0 e=2"
+tedds/nondet_grid_4.heyvl,nondet_grid_4,"decided [LIA,LRA,LIRA] c=0 e=2","decided [LIA,LRA,LIRA] c=0 e=2"
+tedds/nondet_grid_6.heyvl,nondet_grid_6,"decided [LIA,LRA,LIRA] c=0 e=2","decided [LIA,LRA,LIRA] c=0 e=2"
+tedds/nondet_grid_8.heyvl,nondet_grid_8,"decided [LIA,LRA,LIRA] c=0 e=2","decided [LIA,LRA,LIRA] c=0 e=2"
+tedds/nondet_grow_16.heyvl,?,"no query (exit 2, 300.5s)","no query (exit 2, 300.5s)"
+tedds/nondet_grow_2.heyvl,nondet_grow_2,QF_NIRA [NIRA] c=2 e=68,QF_NIRA [NIRA] c=2 e=68
+tedds/nondet_grow_4.heyvl,nondet_grow_4,QF_NIRA [NIRA] c=2 e=266,QF_NIRA [NIRA] c=2 e=266
+tedds/nondet_grow_8.heyvl,?,"no query (exit 2, 300.6s)","no query (exit 2, 300.6s)"
+tedds/plane_10.heyvl,plane_10,"decided [LIA,LRA,LIRA] c=0 e=2",QF_NIRA [NIRA] c=314 e=1892
+tedds/plane_20.heyvl,plane_20,"decided [LIA,LRA,LIRA] c=0 e=2",QF_NIRA [NIRA] c=1234 e=7232
+tedds/plane_5.heyvl,plane_5,"decided [LIA,LRA,LIRA] c=0 e=2",QF_NIRA [NIRA] c=79 e=497
+tedds/plane_50.heyvl,plane_50,"decided [LIA,LRA,LIRA] c=0 e=2",QF_NIRA [NIRA] c=7594 e=43652
+tedds/rabin_1.heyvl,rabin_1,QF_LIRA [LIRA] c=5 e=790,QF_LIRA [LIRA] c=6207 e=32342
+tedds/rabin_2.heyvl,rabin_2,QF_LIRA [LIRA] c=5 e=2826,QF_LIRA [LIRA] c=167497 e=857932
+tedds/rabin_3.heyvl,?,"no query (exit 3, 82.3s)","no query (exit 3, 231.7s)"
+tedds/refute_brp_cond_wlp_10.heyvl,refute_brp_cond_wlp_10,QF_LIRA [LIRA] c=4 e=1050,QF_LIRA [LIRA] c=59407 e=768892
+tedds/refute_brp_cond_wlp_3.heyvl,refute_brp_cond_wlp_3,QF_LIRA [LIRA] c=4 e=87,QF_LIRA [LIRA] c=203 e=1653
+tedds/refute_brp_cond_wlp_5.heyvl,refute_brp_cond_wlp_5,QF_LIRA [LIRA] c=4 e=199,QF_LIRA [LIRA] c=1130 e=10714
+tedds/rshift_10.heyvl,rshift_10,QF_none [-] c=1 e=112,QF_none [-] c=1 e=112
+tedds/rshift_2.heyvl,rshift_2,QF_none [-] c=1 e=32,QF_none [-] c=1 e=32
+tedds/rshift_4.heyvl,rshift_4,QF_none [-] c=1 e=52,QF_none [-] c=1 e=52
+tedds/rshift_6.heyvl,rshift_6,QF_none [-] c=1 e=72,QF_none [-] c=1 e=72
+tedds/rshift_8.heyvl,rshift_8,QF_none [-] c=1 e=92,QF_none [-] c=1 e=92
+tedds/uniform_grid_walk_2.heyvl,uniform_grid_walk_2,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=321 e=1655
+tedds/uniform_grid_walk_3.heyvl,uniform_grid_walk_3,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=4611 e=23620
+tedds/uniform_grid_walk_4.heyvl,uniform_grid_walk_4,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=96045 e=490177
+tedds/uniform_grid_walk_5.heyvl,?,,"no query (exit 3, 72.5s)"
+tedds/uniform_grid_walk_5.heyvl,uniform_grid_walk_5,"decided [LIA,LRA,LIRA] c=0 e=2",
+tedds/uniform_grid_walk_6.heyvl,?,"no query (exit 3, 21.6s)","no query (exit 3, 84.3s)"
+tedds/uniform_grid_walk_cond_wlp_2.heyvl,uniform_grid_walk_cond_wlp_2,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=1053 e=10004
+tedds/uniform_grid_walk_cond_wlp_3.heyvl,uniform_grid_walk_cond_wlp_3,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=31875 e=303129
+tedds/uniform_grid_walk_cond_wlp_4.heyvl,?,,"no query (exit 3, 71.4s)"
+tedds/uniform_grid_walk_cond_wlp_4.heyvl,uniform_grid_walk_cond_wlp_4,"decided [LIA,LRA,LIRA] c=0 e=2",
+tedds/uniform_grid_walk_cond_wlp_5.heyvl,?,"no query (exit 3, 20.0s)","no query (exit 3, 73.1s)"
+tedds/uniform_grid_walk_cond_wp_2.heyvl,uniform_grid_walk_cond_wp_2,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=1053 e=7051
+tedds/uniform_grid_walk_cond_wp_3.heyvl,uniform_grid_walk_cond_wp_3,"decided [LIA,LRA,LIRA] c=0 e=2",QF_LIRA [LIRA] c=31875 e=208368
+tedds/uniform_grid_walk_cond_wp_4.heyvl,?,,"no query (exit 3, 75.6s)"
+tedds/uniform_grid_walk_cond_wp_4.heyvl,uniform_grid_walk_cond_wp_4,"decided [LIA,LRA,LIRA] c=0 e=2",
+tedds/uniform_grid_walk_cond_wp_5.heyvl,?,"no query (exit 3, 21.9s)","no query (exit 3, 76.2s)"

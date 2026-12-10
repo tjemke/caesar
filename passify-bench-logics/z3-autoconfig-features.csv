@@ -1,0 +1,170 @@
+mode,query,z3_class,families,HAS_INT,HAS_REAL,HAS_RATIONAL,NUM_NON_LINEAR,NUM_QUANTIFIERS,NUM_THEORIES
+no-passify,diverging2.heyvl::diverging.smt2,Q:NRA,arith+datatype,0,1,1,5,4,3
+no-passify,irwin_hall10.heyvl::irwin_hall.smt2,LRA,arith,0,1,1,0,0,1
+no-passify,irwin_hall16.heyvl::irwin_hall.smt2,LRA,arith,0,1,1,0,0,1
+no-passify,irwin_hall2.heyvl::irwin_hall.smt2,LRA,arith,0,1,1,0,0,1
+no-passify,irwin_hall32.heyvl::irwin_hall.smt2,LRA,arith,0,1,1,0,0,1
+no-passify,irwin_hall4.heyvl::irwin_hall.smt2,LRA,arith,0,1,1,0,0,1
+no-passify,irwin_hall8.heyvl::irwin_hall.smt2,LRA,arith,0,1,1,0,0,1
+no-passify,monte_carlo_pi16.heyvl::circle_loop.smt2,NRA,arith,0,1,1,47,0,1
+no-passify,monte_carlo_pi2.heyvl::circle_loop.smt2,NRA,arith,0,1,1,5,0,1
+no-passify,monte_carlo_pi32.heyvl::circle_loop.smt2,NRA,arith,0,1,1,95,0,1
+no-passify,monte_carlo_pi4.heyvl::circle_loop.smt2,NRA,arith,0,1,1,11,0,1
+no-passify,monte_carlo_pi8.heyvl::circle_loop.smt2,NRA,arith,0,1,1,23,0,1
+no-passify,tortoise_hare16.heyvl::tortoise_hare.smt2,LRA,arith,0,1,1,0,0,1
+no-passify,tortoise_hare2.heyvl::tortoise_hare.smt2,no features,,,,,,,
+no-passify,tortoise_hare32.heyvl::tortoise_hare.smt2,LRA,arith,0,1,1,0,0,1
+no-passify,tortoise_hare4.heyvl::tortoise_hare.smt2,LRA,arith,0,1,1,0,0,1
+no-passify,tortoise_hare8.heyvl::tortoise_hare.smt2,LRA,arith,0,1,1,0,0,1
+no-passify,brp_10.heyvl::brp_10.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,brp_12.heyvl::brp_12.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,brp_2.heyvl::brp_2.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,brp_4.heyvl::brp_4.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,brp_6.heyvl::brp_6.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,brp_8.heyvl::brp_8.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,coupon_collector_2_u2.heyvl::coupon_collector_2_u2.smt2,no features,,,,,,,
+no-passify,coupon_collector_3_u2.heyvl::coupon_collector_3_u2.smt2,no features,,,,,,,
+no-passify,coupon_collector_3_u3.heyvl::coupon_collector_3_u3.smt2,no features,,,,,,,
+no-passify,coupon_collector_4_u3.heyvl::coupon_collector_4_u3.smt2,no features,,,,,,,
+no-passify,coupon_collector_4_u4.heyvl::coupon_collector_4_u4.smt2,no features,,,,,,,
+no-passify,geo_grid_2.heyvl::geo_grid_2.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,geo_grid_3.heyvl::geo_grid_3.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,geo_grid_4.heyvl::geo_grid_4.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,grid_2.heyvl::grid_2.smt2,no features,,,,,,,
+no-passify,grid_3.heyvl::grid_3.smt2,no features,,,,,,,
+no-passify,grid_4.heyvl::grid_4.smt2,no features,,,,,,,
+no-passify,grid_6.heyvl::grid_6.smt2,no features,,,,,,,
+no-passify,grid_8.heyvl::grid_8.smt2,no features,,,,,,,
+no-passify,grid_cond_wlp_2.heyvl::grid_cond_wlp_2.smt2,no arith,,0,0,0,0,0,0
+no-passify,grid_cond_wlp_3.heyvl::grid_cond_wlp_3.smt2,no arith,,0,0,0,0,0,0
+no-passify,grid_cond_wlp_4.heyvl::grid_cond_wlp_4.smt2,no features,,,,,,,
+no-passify,grid_cond_wlp_6.heyvl::grid_cond_wlp_6.smt2,no features,,,,,,,
+no-passify,grid_cond_wlp_8.heyvl::grid_cond_wlp_8.smt2,no features,,,,,,,
+no-passify,grid_cond_wp_2.heyvl::grid_cond_wp_2.smt2,no features,,,,,,,
+no-passify,grid_cond_wp_3.heyvl::grid_cond_wp_3.smt2,no features,,,,,,,
+no-passify,grid_cond_wp_4.heyvl::grid_cond_wp_4.smt2,no features,,,,,,,
+no-passify,grid_cond_wp_6.heyvl::grid_cond_wp_6.smt2,no features,,,,,,,
+no-passify,grid_cond_wp_8.heyvl::grid_cond_wp_8.smt2,no features,,,,,,,
+no-passify,lossy_sum_10.heyvl::lossy_sum_10.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+no-passify,lossy_sum_12.heyvl::lossy_sum_12.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+no-passify,lossy_sum_5.heyvl::lossy_sum_5.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+no-passify,lossy_sum_8.heyvl::lossy_sum_8.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+no-passify,lshift_10.heyvl::lshift_10.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+no-passify,lshift_5.heyvl::lshift_5.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+no-passify,multiply.heyvl::multiply.smt2,NIRA,arith,1,1,0,4,0,1
+no-passify,nondet_brp_2.heyvl::nondet_brp_2.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,nondet_brp_4.heyvl::nondet_brp_4.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,nondet_brp_6.heyvl::nondet_brp_6.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,nondet_geo_grid_2.heyvl::nondet_geo_grid_2.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,nondet_geo_grid_3.heyvl::nondet_geo_grid_3.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,nondet_grid_2.heyvl::nondet_grid_2.smt2,no features,,,,,,,
+no-passify,nondet_grid_3.heyvl::nondet_grid_3.smt2,no features,,,,,,,
+no-passify,nondet_grid_4.heyvl::nondet_grid_4.smt2,no features,,,,,,,
+no-passify,nondet_grid_6.heyvl::nondet_grid_6.smt2,no features,,,,,,,
+no-passify,nondet_grid_8.heyvl::nondet_grid_8.smt2,no features,,,,,,,
+no-passify,nondet_grow_2.heyvl::nondet_grow_2.smt2,NIRA,arith,1,1,0,2,0,1
+no-passify,nondet_grow_4.heyvl::nondet_grow_4.smt2,NIRA,arith,1,1,0,10,0,1
+no-passify,plane_10.heyvl::plane_10.smt2,no features,,,,,,,
+no-passify,plane_20.heyvl::plane_20.smt2,no features,,,,,,,
+no-passify,plane_5.heyvl::plane_5.smt2,no features,,,,,,,
+no-passify,plane_50.heyvl::plane_50.smt2,no features,,,,,,,
+no-passify,rabin_1.heyvl::rabin_1.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rabin_2.heyvl::rabin_2.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute_brp_cond_wlp_10.heyvl::refute_brp_cond_wlp_10.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute_brp_cond_wlp_3.heyvl::refute_brp_cond_wlp_3.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,refute_brp_cond_wlp_5.heyvl::refute_brp_cond_wlp_5.smt2,LIRA,arith,1,1,1,0,0,1
+no-passify,rshift_10.heyvl::rshift_10.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+no-passify,rshift_2.heyvl::rshift_2.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+no-passify,rshift_4.heyvl::rshift_4.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+no-passify,rshift_6.heyvl::rshift_6.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+no-passify,rshift_8.heyvl::rshift_8.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+no-passify,uniform_grid_walk_2.heyvl::uniform_grid_walk_2.smt2,no features,,,,,,,
+no-passify,uniform_grid_walk_3.heyvl::uniform_grid_walk_3.smt2,no features,,,,,,,
+no-passify,uniform_grid_walk_4.heyvl::uniform_grid_walk_4.smt2,no features,,,,,,,
+no-passify,uniform_grid_walk_5.heyvl::uniform_grid_walk_5.smt2,no features,,,,,,,
+no-passify,uniform_grid_walk_cond_wlp_2.heyvl::uniform_grid_walk_cond_wlp_2.smt2,no features,,,,,,,
+no-passify,uniform_grid_walk_cond_wlp_3.heyvl::uniform_grid_walk_cond_wlp_3.smt2,no features,,,,,,,
+no-passify,uniform_grid_walk_cond_wlp_4.heyvl::uniform_grid_walk_cond_wlp_4.smt2,no features,,,,,,,
+no-passify,uniform_grid_walk_cond_wp_2.heyvl::uniform_grid_walk_cond_wp_2.smt2,no features,,,,,,,
+no-passify,uniform_grid_walk_cond_wp_3.heyvl::uniform_grid_walk_cond_wp_3.smt2,no features,,,,,,,
+no-passify,uniform_grid_walk_cond_wp_4.heyvl::uniform_grid_walk_cond_wp_4.smt2,no features,,,,,,,
+passify,diverging2.heyvl::diverging.smt2,Q:NIRA,arith+datatype,1,1,1,9,4,3
+passify,irwin_hall10.heyvl::irwin_hall.smt2,NIRA,arith,1,1,1,11,0,2
+passify,irwin_hall16.heyvl::irwin_hall.smt2,NIRA,arith,1,1,1,17,0,2
+passify,irwin_hall2.heyvl::irwin_hall.smt2,NIRA,arith,1,1,1,3,0,2
+passify,irwin_hall32.heyvl::irwin_hall.smt2,NIRA,arith,1,1,1,33,0,2
+passify,irwin_hall4.heyvl::irwin_hall.smt2,NIRA,arith,1,1,1,5,0,2
+passify,irwin_hall8.heyvl::irwin_hall.smt2,NIRA,arith,1,1,1,9,0,2
+passify,monte_carlo_pi16.heyvl::circle_loop.smt2,NIRA,arith,1,1,1,64,0,2
+passify,monte_carlo_pi2.heyvl::circle_loop.smt2,NIRA,arith,1,1,1,8,0,2
+passify,monte_carlo_pi32.heyvl::circle_loop.smt2,NIRA,arith,1,1,1,128,0,2
+passify,monte_carlo_pi4.heyvl::circle_loop.smt2,NIRA,arith,1,1,1,16,0,2
+passify,monte_carlo_pi8.heyvl::circle_loop.smt2,NIRA,arith,1,1,1,32,0,2
+passify,tortoise_hare16.heyvl::tortoise_hare.smt2,NIRA,arith,1,1,1,17,0,2
+passify,tortoise_hare2.heyvl::tortoise_hare.smt2,no features,,,,,,,
+passify,tortoise_hare32.heyvl::tortoise_hare.smt2,NIRA,arith,1,1,1,33,0,2
+passify,tortoise_hare4.heyvl::tortoise_hare.smt2,NIRA,arith,1,1,1,5,0,2
+passify,tortoise_hare8.heyvl::tortoise_hare.smt2,NIRA,arith,1,1,1,9,0,2
+passify,brp_10.heyvl::brp_10.smt2,LIRA,arith,1,1,1,0,0,1
+passify,brp_2.heyvl::brp_2.smt2,LIRA,arith,1,1,1,0,0,1
+passify,brp_4.heyvl::brp_4.smt2,LIRA,arith,1,1,1,0,0,1
+passify,brp_6.heyvl::brp_6.smt2,LIRA,arith,1,1,1,0,0,1
+passify,brp_8.heyvl::brp_8.smt2,LIRA,arith,1,1,1,0,0,1
+passify,coupon_collector_2_u2.heyvl::coupon_collector_2_u2.smt2,no features,,,,,,,
+passify,coupon_collector_3_u2.heyvl::coupon_collector_3_u2.smt2,no features,,,,,,,
+passify,coupon_collector_3_u3.heyvl::coupon_collector_3_u3.smt2,no features,,,,,,,
+passify,coupon_collector_4_u3.heyvl::coupon_collector_4_u3.smt2,no features,,,,,,,
+passify,coupon_collector_4_u4.heyvl::coupon_collector_4_u4.smt2,no features,,,,,,,
+passify,geo_grid_2.heyvl::geo_grid_2.smt2,LIRA,arith,1,1,1,0,0,1
+passify,geo_grid_3.heyvl::geo_grid_3.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_2.heyvl::grid_2.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_3.heyvl::grid_3.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_4.heyvl::grid_4.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_6.heyvl::grid_6.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_cond_wlp_2.heyvl::grid_cond_wlp_2.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_cond_wlp_3.heyvl::grid_cond_wlp_3.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_cond_wlp_4.heyvl::grid_cond_wlp_4.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_cond_wlp_6.heyvl::grid_cond_wlp_6.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_cond_wp_2.heyvl::grid_cond_wp_2.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_cond_wp_3.heyvl::grid_cond_wp_3.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_cond_wp_4.heyvl::grid_cond_wp_4.smt2,LIRA,arith,1,1,1,0,0,1
+passify,grid_cond_wp_6.heyvl::grid_cond_wp_6.smt2,LIRA,arith,1,1,1,0,0,1
+passify,lossy_sum_10.heyvl::lossy_sum_10.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+passify,lossy_sum_12.heyvl::lossy_sum_12.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+passify,lossy_sum_5.heyvl::lossy_sum_5.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+passify,lossy_sum_8.heyvl::lossy_sum_8.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+passify,lshift_10.heyvl::lshift_10.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+passify,lshift_5.heyvl::lshift_5.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+passify,multiply.heyvl::multiply.smt2,NIRA,arith,1,1,0,4,0,1
+passify,nondet_brp_2.heyvl::nondet_brp_2.smt2,LIRA,arith,1,1,1,0,0,1
+passify,nondet_brp_4.heyvl::nondet_brp_4.smt2,LIRA,arith,1,1,1,0,0,1
+passify,nondet_brp_6.heyvl::nondet_brp_6.smt2,LIRA,arith,1,1,1,0,0,1
+passify,nondet_geo_grid_2.heyvl::nondet_geo_grid_2.smt2,LIRA,arith,1,1,1,0,0,1
+passify,nondet_geo_grid_3.heyvl::nondet_geo_grid_3.smt2,LIRA,arith,1,1,1,0,0,1
+passify,nondet_grid_2.heyvl::nondet_grid_2.smt2,no features,,,,,,,
+passify,nondet_grid_3.heyvl::nondet_grid_3.smt2,no features,,,,,,,
+passify,nondet_grid_4.heyvl::nondet_grid_4.smt2,no features,,,,,,,
+passify,nondet_grid_6.heyvl::nondet_grid_6.smt2,no features,,,,,,,
+passify,nondet_grid_8.heyvl::nondet_grid_8.smt2,no features,,,,,,,
+passify,nondet_grow_2.heyvl::nondet_grow_2.smt2,NIRA,arith,1,1,0,2,0,1
+passify,nondet_grow_4.heyvl::nondet_grow_4.smt2,NIRA,arith,1,1,0,10,0,1
+passify,plane_10.heyvl::plane_10.smt2,NIRA,arith,1,1,1,32,0,2
+passify,plane_20.heyvl::plane_20.smt2,NIRA,arith,1,1,1,72,0,2
+passify,plane_5.heyvl::plane_5.smt2,NIRA,arith,1,1,1,12,0,2
+passify,plane_50.heyvl::plane_50.smt2,NIRA,arith,1,1,1,192,0,2
+passify,rabin_1.heyvl::rabin_1.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute_brp_cond_wlp_10.heyvl::refute_brp_cond_wlp_10.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute_brp_cond_wlp_3.heyvl::refute_brp_cond_wlp_3.smt2,LIRA,arith,1,1,1,0,0,1
+passify,refute_brp_cond_wlp_5.heyvl::refute_brp_cond_wlp_5.smt2,LIRA,arith,1,1,1,0,0,1
+passify,rshift_10.heyvl::rshift_10.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+passify,rshift_2.heyvl::rshift_2.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+passify,rshift_4.heyvl::rshift_4.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+passify,rshift_6.heyvl::rshift_6.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+passify,rshift_8.heyvl::rshift_8.smt2,LIRA,arith+array+datatype,1,1,1,0,0,3
+passify,uniform_grid_walk_2.heyvl::uniform_grid_walk_2.smt2,LIRA,arith,1,1,1,0,0,1
+passify,uniform_grid_walk_3.heyvl::uniform_grid_walk_3.smt2,LIRA,arith,1,1,1,0,0,1
+passify,uniform_grid_walk_4.heyvl::uniform_grid_walk_4.smt2,LIRA,arith,1,1,1,0,0,1
+passify,uniform_grid_walk_cond_wlp_2.heyvl::uniform_grid_walk_cond_wlp_2.smt2,LIRA,arith,1,1,1,0,0,1
+passify,uniform_grid_walk_cond_wlp_3.heyvl::uniform_grid_walk_cond_wlp_3.smt2,LIRA,arith,1,1,1,0,0,1
+passify,uniform_grid_walk_cond_wp_2.heyvl::uniform_grid_walk_cond_wp_2.smt2,LIRA,arith,1,1,1,0,0,1
+passify,uniform_grid_walk_cond_wp_3.heyvl::uniform_grid_walk_cond_wp_3.smt2,LIRA,arith,1,1,1,0,0,1

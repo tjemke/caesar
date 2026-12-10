@@ -1,0 +1,7 @@
+dump,variant,seed,result,wall_s
+plane_5.pass.smt2,inc,1,unsat,0.134
+plane_5.pass.smt2,noninc,1,unsat,0.285
+plane_5.pass.smt2,smt_tactic,1,unsat,0.074
+plane_5.pass.smt2,preamble_smt,1,unsat,0.284
+plane_5.pass.smt2,inc_simp_full,1,unsat,0.163
+plane_5.pass.smt2,inc_simp_dom,1,unsat,0.162
