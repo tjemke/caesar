@@ -4,6 +4,7 @@
 #
 # Usage:
 #   [SEEDS=N] [JOBS=N] [CAESAR=path] [OUT=dir] ./passify_bench_parallel.sh [PATH ...]
+#   ./passify_bench_parallel.sh --merge DIR
 #
 #   PATH    .heyvl files or directories (default: passify-bench)
 #   SEEDS   Z3 seeds per file and mode, 1..N via caesar's --z3-seed (default: 25);
@@ -17,6 +18,7 @@
 # defaults (--timeout 60, --mem 8000, timing on), so keep JOBS below the free
 # physical cores and JOBS * 8 GB below the free memory. Resume an interrupted run with
 # `parallel --resume --joblog $OUT/joblog ...` (same command, same file list).
+# --merge DIR only (re)builds DIR/passify-bench.csv from DIR/csv/*.csv.
 
 set -euo pipefail
 
@@ -39,6 +41,26 @@ for m in "${PASSIFY_MODES[@]}"; do
     MODES+=("${m:-passify}")
     MODES+=("${m:+$m }--no-slice-error")
 done
+
+# Concatenate the per-job CSVs, keeping one header. A full run has tens of
+# thousands of them, too many to pass as arguments to one command, so find
+# batches them.
+merge() {
+    local dir=$1 first
+    first=$(find "$dir/csv" -name '*.csv' -size +0 -print -quit)
+    [ -n "$first" ] || { echo "no CSVs in $dir/csv" >&2; return 1; }
+    {
+        head -n 1 "$first"
+        find "$dir/csv" -name '*.csv' -exec tail -q -n +2 {} +
+    } > "$dir/passify-bench.csv"
+    echo "$(( $(wc -l < "$dir/passify-bench.csv") - 1 )) rows in $dir/passify-bench.csv"
+}
+
+if [ "${1:-}" = --merge ]; then
+    [ $# -eq 2 ] && [ -d "$2/csv" ] || { echo "usage: $0 --merge DIR (with DIR/csv)" >&2; exit 1; }
+    merge "$2"
+    exit
+fi
 
 cd "$(dirname "$0")"
 CAESAR=${CAESAR:-target-linux/release/caesar}
@@ -94,6 +116,4 @@ parallel --will-cite -j "$JOBS" --shuf ${bar[@]+"${bar[@]}"} --joblog "$OUT/jobl
     '>' "$OUT/csv/{#}.log" '2>&1' \
     :::: "$OUT/files.txt" ::: "${runs[@]}" || echo "some jobs failed, see $OUT/joblog" >&2
 
-# keep the header once
-awk 'FNR > 1 || NR == 1' "$OUT"/csv/*.csv > "$OUT/passify-bench.csv"
-echo "$(( $(wc -l < "$OUT/passify-bench.csv") - 1 )) rows in $OUT/passify-bench.csv"
+merge "$OUT"
