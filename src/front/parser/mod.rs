@@ -3,7 +3,7 @@
 pub(crate) mod parser_util;
 mod precedence_update;
 
-use std::mem;
+use std::ops::Range;
 
 use ariadne::ReportKind;
 use clap::ValueEnum;
@@ -251,34 +251,48 @@ fn parse_new_decl(file_id: FileId, source: &str) -> Result<DeclKind, ParseError>
 /// the rest of the file will be treated as whitespace.
 fn remove_comments(source: &str) -> String {
     let mut res = source.as_bytes().to_owned();
-    let mut iter = res.iter_mut();
-    // iterate over all comment candidates
-    while let Some(ch1) = iter.find(|ch| **ch == b'/') {
-        match iter.next() {
+    for range in comment_ranges(source) {
+        res[range].fill(b' ');
+    }
+    let res = String::from_utf8(res).unwrap();
+    assert_eq!(res.len(), source.len());
+    res
+}
+
+/// Return the byte ranges of all comments in `source`, in order. These are
+/// exactly the regions that [`remove_comments`] replaces by whitespace.
+///
+/// Line comments do not include the terminating newline. Block comments may
+/// be nested. An unclosed block comment extends to the end of the input.
+pub(crate) fn comment_ranges(source: &str) -> Vec<Range<usize>> {
+    let bytes = source.as_bytes();
+    let mut ranges = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'/' {
+            i += 1;
+            continue;
+        }
+        match bytes.get(i + 1) {
             // single line comments
-            Some(ch2 @ b'/') => {
-                *ch1 = b' ';
-                *ch2 = b' ';
-                for ch3 in iter.by_ref().take_while(|ch| **ch != b'\n') {
-                    *ch3 = b' ';
-                }
+            Some(b'/') => {
+                let end = bytes[i..]
+                    .iter()
+                    .position(|ch| *ch == b'\n')
+                    .map_or(bytes.len(), |pos| i + pos);
+                ranges.push(i..end);
+                i = end;
             }
             // block comments
-            Some(ch2 @ b'*') => {
-                *ch1 = b' ';
-                *ch2 = b' ';
-
+            Some(b'*') => {
+                let start = i;
+                i += 2;
                 let mut comment_depth = 1;
-                // the peekable iterator will consume one character after the
-                // block comment. this effect is desirable: we require a space
-                // before a new comment can begin again.
-                let mut iter = iter.by_ref().peekable();
-                while let Some(ch1) = iter.next() {
-                    let ch1 = mem::replace(ch1, b' ');
-                    match (ch1, iter.peek()) {
+                while i < bytes.len() {
+                    match (bytes[i], bytes.get(i + 1)) {
                         // block comment end
                         (b'*', Some(b'/')) => {
-                            *iter.next().unwrap() = b' ';
+                            i += 2;
                             comment_depth -= 1;
                             if comment_depth == 0 {
                                 break;
@@ -286,20 +300,18 @@ fn remove_comments(source: &str) -> String {
                         }
                         // nested block comment start
                         (b'/', Some(b'*')) => {
-                            *iter.next().unwrap() = b' ';
+                            i += 2;
                             comment_depth += 1;
                         }
-                        _ => {}
+                        _ => i += 1,
                     }
                 }
+                ranges.push(start..i.min(bytes.len()));
             }
-            _ => {}
+            _ => i += 1,
         }
     }
-
-    let res = String::from_utf8(res).unwrap();
-    assert_eq!(res.len(), source.len());
-    res
+    ranges
 }
 
 fn fmt_expected(expected: &[String]) -> String {
@@ -342,7 +354,7 @@ mod test {
         pretty::pretty_string,
     };
 
-    use super::{parse_expr_with_mode, parse_raw, remove_comments, ParserMode};
+    use super::{comment_ranges, parse_expr_with_mode, parse_raw, remove_comments, ParserMode};
 
     #[test]
     fn test_remove_comments() {
@@ -351,6 +363,17 @@ mod test {
         assert_eq!(remove_comments("/* */ //"), "        ");
 
         assert_eq!(remove_comments("test //   \ntest"), "test      \ntest");
+        assert_eq!(remove_comments("a /* x */ b"), "a         b");
+        assert_eq!(remove_comments("a /* unclosed"), "a            ");
+        assert_eq!(remove_comments("1 / 2 // c"), "1 / 2     ");
+        assert_eq!(remove_comments("/* ü */"), "        ");
+    }
+
+    #[test]
+    fn test_comment_ranges() {
+        assert_eq!(comment_ranges("a // x\nb /* /* */ */ c"), vec![2..6, 9..20]);
+        assert_eq!(comment_ranges("a /* x"), vec![2..6]);
+        assert_eq!(comment_ranges("a /**/b"), vec![2..6]);
     }
 
     #[test]

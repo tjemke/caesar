@@ -1,5 +1,6 @@
 //! (CLI) command and option declarations to run Caesar with.
 
+pub mod fmt;
 pub mod model_check;
 pub mod options;
 pub mod refinement;
@@ -19,6 +20,7 @@ use clap::{crate_description, Args, CommandFactory, Parser, Subcommand};
 use crate::{
     ast::FileId,
     driver::commands::{
+        fmt::{run_fmt_command, FmtCommand},
         model_check::{run_model_checking_command, ModelCheckCommand},
         options::{DebugOptions, InputOptions},
         refinement::run_verify_entailment_command,
@@ -64,6 +66,7 @@ impl CaesarCli {
             CaesarCommand::Entailment(options) => run_verify_entailment_command(options).await,
             CaesarCommand::Mc(options) => run_model_checking_command(options),
             CaesarCommand::Lsp(options) => run_lsp_command(options).await,
+            CaesarCommand::Fmt(options) => run_fmt_command(options),
             CaesarCommand::ShellCompletions(options) => run_shell_completions_command(options),
             CaesarCommand::Other(_) => unreachable!(),
         }
@@ -96,6 +99,9 @@ pub enum CaesarCommand {
     Mc(ModelCheckCommand),
     /// Run Caesar's LSP server.
     Lsp(VerifyCommand),
+    /// Format HeyVL files.
+    #[clap(visible_alias = "format")]
+    Fmt(FmtCommand),
     /// Generate shell completions for the Caesar binary.
     ShellCompletions(ShellCompletionsCommand),
     /// This is to support the default `verify` command.
@@ -111,6 +117,7 @@ impl CaesarCommand {
             CaesarCommand::Entailment(verify_options) => Some(&verify_options.debug_options),
             CaesarCommand::Lsp(verify_options) => Some(&verify_options.debug_options),
             CaesarCommand::Mc(mc_options) => Some(&mc_options.debug_options),
+            CaesarCommand::Fmt(_) => None,
             CaesarCommand::ShellCompletions(_) => None,
             CaesarCommand::Other(_vec) => unreachable!(),
         }
