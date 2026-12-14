@@ -223,6 +223,7 @@ pub enum SpanVariant {
     ProcVerify,
     SpecCall,
     Encoding,
+    Passify,
     Qelim,
     Boolify,
     Subst,
@@ -340,6 +341,7 @@ impl fmt::Debug for Span {
             SpanVariant::Boolify => "boolify/",
             SpanVariant::Subst => "subst/",
             SpanVariant::Slicing => "slicing/",
+            SpanVariant::Passify => "passify/",
         };
         f.write_fmt(format_args!("{}{}-{}", prefix, self.start, self.end))
     }
@@ -397,6 +399,12 @@ impl<T: SimplePretty> SimplePretty for Spanned<T> {
         self.node.pretty()
     }
 }
+
+// impl<T:SimplePretty> fmt::Display for Spanned<T> {
+//     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+//         self.pretty().render_fmt(80, f)
+//     }
+// }
 
 /// Like [`Span`], but with character offsets. Needed to interface with ariadne.
 pub struct CharSpan {

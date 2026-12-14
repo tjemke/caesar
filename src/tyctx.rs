@@ -123,6 +123,7 @@ impl TyCtx {
                 var_decl.name = new_ident;
                 var_decl.created_from.get_or_insert(ident);
                 var_decl.kind = var_kind;
+                // var_decl.init = None;
                 DeclRef::new(var_decl)
             }
             _ => panic!("identifier is not a variable"),
@@ -133,6 +134,13 @@ impl TyCtx {
 
     pub fn get(&self, ident: Ident) -> Option<Rc<DeclKind>> {
         self.declarations.borrow().get(&ident).cloned()
+    }
+
+    pub fn get_var_ty(&self, ident: Ident) -> Option<TyKind> {
+        match self.get(ident)?.as_ref() {
+            DeclKind::VarDecl(var_ref) => Some(var_ref.borrow().ty.clone()),
+            _ => None,
+        }
     }
 
     pub fn get_mut(&mut self, ident: Ident) -> Option<&mut DeclKind> {

@@ -4,14 +4,18 @@
 
 use std::fmt;
 
+use ariadne::ReportKind;
+use itertools::Itertools;
+
 use crate::{
     ast::{
-        Block, DeclKind, Direction, Expr, ExprBuilder, Span, TyKind, UnOpKind, visit::VisitorMut,
+        visit::VisitorMut, Block, DeclKind, Diagnostic, Direction, Expr, ExprBuilder, Label, Span,
+        TyKind, UnOpKind,
     },
     depgraph::{DepGraph, Dependencies},
     driver::{
         commands::{
-            options::{LanguageServerOptions, SliceOptions},
+            options::{LanguageServerOptions, PassifyConfig, PassifyReport, SliceOptions},
             verify::VerifyCommand,
         },
         error::CaesarError,
@@ -19,6 +23,7 @@ use crate::{
         item::SourceUnitName,
         quant_proof::QuantVcProveTask,
     },
+    opt::passify::{KeptStatements, Passify, PassifyError},
     pretty::{Doc, SimplePretty},
     procs::{
         SpecCall,
@@ -50,6 +55,11 @@ pub fn lower_core_verify_task(
     // 1. Desugaring
     task.desugar_spec_calls(tcx, name.to_string())?;
 
+    if !options.passify_options.no_passify {
+        let result = task.passify(tcx, options.passify_options.config());
+        report_passify(name, options.passify_options.passify_report, result, server)?;
+    }
+
     // 2. Preparing slicing
     let slice_stmts = task.prepare_slicing(&options.slice_options, tcx, server)?;
 
@@ -62,6 +72,52 @@ pub fn lower_core_verify_task(
     let vc = task.vcgen(limits_ref, tcx, &options.lsp_options, server)?;
 
     Ok((vc, slice_stmts))
+}
+
+/// Report what passification left out, as `--passify-report` asks.
+fn report_passify(
+    name: &SourceUnitName,
+    report: PassifyReport,
+    result: Result<KeptStatements, PassifyError>,
+    server: &mut dyn Server,
+) -> Result<(), CaesarError> {
+    if report == PassifyReport::Silent {
+        return Ok(());
+    }
+    match result {
+        Ok(kept) => {
+            let Some((_, (_, first_span))) = kept.first() else {
+                return Ok(());
+            };
+            let summary = kept
+                .iter()
+                .map(|(reason, (count, _))| format!("{count} × {reason}"))
+                .join(", ");
+            let diagnostic = Diagnostic::new(ReportKind::Warning, *first_span)
+                .with_message(format!(
+                    "passification of {name} kept statements unpassified: {summary}"
+                ))
+                .with_label(Label::new(*first_span).with_message("first kept statement"));
+            server.add_diagnostic(diagnostic)
+        }
+        Err(PassifyError::GaveUp { span, reason }) => {
+            let kind = if report == PassifyReport::Error {
+                ReportKind::Error
+            } else {
+                ReportKind::Warning
+            };
+            let diagnostic = Diagnostic::new(kind, span)
+                .with_message(format!(
+                    "passification gave up on {name}, which is verified unpassified"
+                ))
+                .with_label(Label::new(span).with_message(reason.to_string()));
+            if report == PassifyReport::Error {
+                Err(diagnostic.into())
+            } else {
+                server.add_diagnostic(diagnostic)
+            }
+        }
+    }
 }
 
 /// A block of HeyVL statements to be verified with a certain [`Direction`].
@@ -119,6 +175,23 @@ impl CoreVerifyTask {
         let res = spec_call.visit_block(&mut self.block);
 
         Ok(res.map_err(|ann_err| ann_err.diagnostic())?)
+    }
+
+    /// Passify a copy of the block and use it, unless passification gives up
+    /// on the task; then the block stays as it is. Returns the statements that
+    /// were kept unpassified.
+    #[instrument(skip_all)]
+    pub fn passify(
+        &mut self,
+        tcx: &mut TyCtx,
+        config: PassifyConfig,
+    ) -> Result<KeptStatements, PassifyError> {
+        // Passify gets the direction so that we can apply the transformation according to the proc direction
+        let mut pass = Passify::new(tcx, self.direction, config);
+        let mut passified_block = self.block.clone();
+        pass.visit_block(&mut passified_block)?;
+        self.block = passified_block;
+        Ok(pass.kept())
     }
 
     /// Prepare the code for slicing.
@@ -206,6 +279,6 @@ impl SimplePretty for CoreVerifyTask {
 
 impl fmt::Display for CoreVerifyTask {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.pretty().render_fmt(80, f)
+        self.pretty().render_fmt(140, f)
     }
 }
