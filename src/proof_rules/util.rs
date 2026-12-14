@@ -232,19 +232,6 @@ pub fn multiple_assign(span: Span, lhses: Vec<Ident>, rhses: Vec<Expr>) -> Vec<S
     buf
 }
 
-/// Construct a variable [`Expr`] from the given [`Ident`]
-pub fn ident_to_expr(tcx: &TyCtx, span: Span, ident: Ident) -> Expr {
-    let ty = match tcx.get(ident).unwrap().as_ref() {
-        DeclKind::VarDecl(var_ref) => var_ref.borrow().ty.clone(),
-        _ => panic!(),
-    };
-    Shared::new(ExprData {
-        kind: ExprKind::Var(ident),
-        ty: Some(ty),
-        span,
-    })
-}
-
 /// Construct an expression from the given expression
 /// in which all variables given in the variables input are replaced by init versions of the corresponding variable
 pub fn to_init_expr(tcx: &TyCtx, span: Span, expr: &Expr, variables: &[Ident]) -> Expr {

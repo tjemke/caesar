@@ -8,7 +8,7 @@ use crate::{
         diagnostic::{Span, SpanVariant},
         stmt::{Direction, Stmt, StmtKind},
         visit::{walk_stmt, VisitorMut},
-        BinOpKind, Block, DeclKind, Expr, ExprBuilder, ExprData, ExprKind, Ident, Shared, Spanned,
+        BinOpKind, Block, DeclKind, Expr, ExprBuilder, ExprData, ExprKind, Ident, Spanned,
         TyKind, UnOpKind, VarKind,
     },
     driver::commands::options::{PassifyChoice, PassifyConfig},
@@ -16,8 +16,8 @@ use crate::{
         distributions::{Dist, DistributionProc},
         ProcIntrin,
     },
-    proof_rules::ident_to_expr,
     tyctx::TyCtx,
+    util::Shared,
 };
 
 /// The kinds of statements that passification may leave out (see
@@ -138,7 +138,7 @@ impl<'tcx> Passify<'tcx> {
             self.substitutions
                 .iter()
                 .filter(|(k, _)| filter_idents(**k))
-                .map(|(k, v)| (*k, ident_to_expr(self.tcx, span, *v))),
+                .map(|(k, v)| (*k, ExprBuilder::new(span).var(*v, self.tcx))),
         )
     }
 
@@ -156,7 +156,7 @@ impl<'tcx> Passify<'tcx> {
                 BinOpKind::Eq
             },
             Some(TyKind::Bool),
-            ident_to_expr(self.tcx, span, assume_lhs),
+            ExprBuilder::new(span).var(assume_lhs, self.tcx),
             assume_rhs.clone(),
         );
         let embedded_passified_equals_expr = expr_builder.unary(
@@ -371,7 +371,7 @@ impl<'tcx> Passify<'tcx> {
                         .unwrap_or(*differing_ident);
                     let passified = *(self.substitutions.get(differing_ident))
                         .expect("these should be preassigned from the loop above");
-                    let rhs = ident_to_expr(pass_branch.tcx, branch_span, ident_in_branch);
+                    let rhs = ExprBuilder::new(branch_span).var(ident_in_branch, pass_branch.tcx);
                     if pass_branch.stop_passifying_idents {
                         // A havoc here would sit below the opposite-direction assume in the vc,
                         // where qelim cannot remove its quantifier, so join with a plain assignment.
@@ -428,8 +428,8 @@ impl<'tcx> VisitorMut for Passify<'tcx> {
             }
             StmtKind::Angelic(..) | StmtKind::Demonic(..) => {
                 let (nondet_direction, branch_a, branch_b) = match &mut s.node {
-                    StmtKind::Angelic(ref mut a, ref mut b) => (Direction::Up, a, b),
-                    StmtKind::Demonic(ref mut a, ref mut b) => (Direction::Down, a, b),
+                    StmtKind::Angelic(a, b) => (Direction::Up, a, b),
+                    StmtKind::Demonic(a, b) => (Direction::Down, a, b),
                     _ => unreachable!(),
                 };
                 if nondet_direction != self.direction
