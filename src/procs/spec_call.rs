@@ -5,10 +5,10 @@ use replace_with::replace_with_or_abort;
 
 use crate::{
     ast::{
+        DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Ident, Label, Param,
+        ProcSpec, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol, VarDecl, VarKind,
         util::VariableCollector,
-        visit::{walk_stmt, VisitorMut},
-        DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprData, ExprKind, Ident, Label, Param,
-        ProcSpec, Shared, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol, VarDecl, VarKind,
+        visit::{VisitorMut, walk_stmt},
     },
     slicing::{wrap_with_error_message, wrap_with_success_message},
     tyctx::TyCtx,
@@ -69,22 +69,22 @@ impl<'tcx> VisitorMut for SpecCall<'tcx> {
     type Err = SpecCallError;
 
     fn visit_expr(&mut self, e: &mut Expr) -> Result<(), Self::Err> {
-        if let ExprKind::Call(ident, _) = &e.kind {
-            if let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref() {
-                let proc_ref = proc_ref.clone(); // lose the reference to &mut self
-                let proc = proc_ref.borrow();
-                let context_direction = &self.direction;
+        if let ExprKind::Call(ident, _) = &e.kind
+            && let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref()
+        {
+            let proc_ref = proc_ref.clone(); // lose the reference to &mut self
+            let proc = proc_ref.borrow();
+            let context_direction = &self.direction;
 
-                if *context_direction != proc.direction {
-                    // Throw direction unsoundness mismatch error
-                    return Err(SpecCallError::ProcDirectionMismatch {
-                        calling_direction: *context_direction,
-                        called_direction: proc.direction,
-                        span: e.span,
-                        calling_proc: self.proc_name.clone(), // If there is a direction, there should be an ident as well
-                        called_proc: proc.name,
-                    });
-                }
+            if *context_direction != proc.direction {
+                // Throw direction unsoundness mismatch error
+                return Err(SpecCallError::ProcDirectionMismatch {
+                    calling_direction: *context_direction,
+                    called_direction: proc.direction,
+                    span: e.span,
+                    calling_proc: self.proc_name.clone(), // If there is a direction, there should be an ident as well
+                    called_proc: proc.name,
+                });
             }
         }
         Ok(())
@@ -140,86 +140,86 @@ impl<'tcx> SpecCall<'tcx> {
     }
 
     fn encode_assign(&mut self, span: Span, lhses: &[Ident], rhs: &Expr) -> Option<Stmt> {
-        if let ExprKind::Call(ident, args) = &rhs.kind {
-            if let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref() {
-                let proc_ref = proc_ref.clone(); // lose the reference to &mut self
-                let proc = proc_ref.borrow();
+        if let ExprKind::Call(ident, args) = &rhs.kind
+            && let DeclKind::ProcDecl(proc_ref) = self.tcx.get(*ident).unwrap().as_ref()
+        {
+            let proc_ref = proc_ref.clone(); // lose the reference to &mut self
+            let proc = proc_ref.borrow();
 
-                let direction = proc.direction;
+            let direction = proc.direction;
 
-                let mut buf: Vec<Stmt> = vec![];
+            let mut buf: Vec<Stmt> = vec![];
 
-                let span = span.variant(SpanVariant::SpecCall);
+            let span = span.variant(SpanVariant::SpecCall);
 
-                // first push all asserts
-                for (i, spec) in proc.spec.iter().enumerate() {
-                    #[allow(clippy::single_match)]
-                    match spec {
-                        ProcSpec::Requires(expr) => {
-                            let assert_expr = subst(
-                                expr.clone(),
-                                proc.inputs.node.iter().zip(args.iter().cloned()),
-                            );
-                            buf.push(wrap_with_error_message(
-                                Spanned::new(span, StmtKind::Assert(direction, assert_expr)),
-                                &format!("pre#{i} might not hold"),
-                            ));
-                        }
-                        _ => {}
+            // first push all asserts
+            for (i, spec) in proc.spec.iter().enumerate() {
+                #[allow(clippy::single_match)]
+                match spec {
+                    ProcSpec::Requires(expr) => {
+                        let assert_expr =
+                            subst(expr, proc.inputs.node.iter().zip(args.iter().cloned()));
+                        buf.push(wrap_with_error_message(
+                            Spanned::new(span, StmtKind::Assert(direction, assert_expr)),
+                            &format!("pre#{i} might not hold"),
+                        ));
                     }
+                    _ => {}
                 }
-
-                // Save arguments used in postconditions before havocing the outputs.
-                let stable_inputs: Vec<(&Param, Expr)> = {
-                    let mut visitor = VariableCollector::new();
-                    for spec in &proc.spec {
-                        if let ProcSpec::Ensures(expr) = &spec {
-                            visitor.add_expr(expr);
-                        }
-                    }
-                    proc.inputs
-                        .node
-                        .iter()
-                        .zip(args)
-                        .map(|(input, arg)| {
-                            if visitor.used_variables.contains(&input.name) {
-                                let (stmt, expr) = self.save_argument(input, arg.clone());
-                                buf.push(stmt);
-                                (input, expr)
-                            } else {
-                                (input, arg.clone())
-                            }
-                        })
-                        .collect()
-                };
-
-                // now push the havoc
-                {
-                    let stmt_kind = StmtKind::Havoc(direction, lhses.to_vec());
-                    buf.push(Spanned::new(span, stmt_kind));
-                }
-
-                // finally, push all compares
-                {
-                    let lhs_exprs = lhses
-                        .iter()
-                        .map(|ident| ident_to_expr(self.tcx, span, *ident));
-                    let output_subst = proc.outputs.node.iter().zip(lhs_exprs);
-                    let substs: Vec<(&Param, Expr)> =
-                        stable_inputs.into_iter().chain(output_subst).collect();
-                    for (i, spec) in proc.spec.iter().enumerate() {
-                        if let ProcSpec::Ensures(expr) = spec {
-                            let compare_expr = subst(expr.clone(), substs.iter().cloned());
-                            let stmt_kind = StmtKind::Compare(direction, compare_expr);
-                            buf.push(wrap_with_success_message(
-                                Spanned::new(span, stmt_kind),
-                                &format!("post #{i} is not necessary"),
-                            ));
-                        };
-                    }
-                }
-                return Some(Spanned::new(span, StmtKind::Seq(buf)));
             }
+
+            // save arguments used in postconditions before havocing the outputs
+            let stable_inputs: Vec<(&Param, Expr)> = {
+                let mut visitor = VariableCollector::new();
+                for spec in &proc.spec {
+                    if let ProcSpec::Ensures(expr) = &spec {
+                        visitor.add_expr(expr);
+                    }
+                }
+                proc.inputs
+                    .node
+                    .iter()
+                    .zip(args)
+                    .map(|(input, arg)| {
+                        if visitor.used_variables.contains(&input.name) {
+                            let (stmt, expr) = self.save_argument(input, arg.clone());
+                            buf.push(stmt);
+                            (input, expr)
+                        } else {
+                            (input, arg.clone())
+                        }
+                    })
+                    .collect()
+            };
+
+            // now push the havoc
+            {
+                let stmt_kind = StmtKind::Havoc(direction, lhses.to_vec());
+                buf.push(Spanned::new(span, stmt_kind));
+            }
+
+            // push a validate statement
+            buf.push(Spanned::new(span, StmtKind::Validate(direction)));
+
+            // for each postcondition, push an assume statement
+            {
+                let builder = ExprBuilder::new(span);
+                let lhs_exprs = lhses.iter().map(|ident| builder.var(*ident, self.tcx));
+                let output_subst = proc.outputs.node.iter().zip(lhs_exprs);
+                let substs: Vec<(&Param, Expr)> =
+                    stable_inputs.into_iter().chain(output_subst).collect();
+                for (i, spec) in proc.spec.iter().enumerate() {
+                    if let ProcSpec::Ensures(expr) = spec {
+                        let post = subst(expr, substs.iter().cloned());
+                        let stmt_kind = StmtKind::Assume(direction, post);
+                        buf.push(wrap_with_success_message(
+                            Spanned::new(span, stmt_kind),
+                            &format!("post #{i} is not necessary"),
+                        ));
+                    };
+                }
+            }
+            return Some(Spanned::new(span, StmtKind::Seq(buf)));
         }
         None
     }
@@ -241,36 +241,60 @@ impl<'tcx> SpecCall<'tcx> {
         });
         self.tcx.declare(DeclKind::VarDecl(decl.clone()));
         let stmt = Spanned::new(span, StmtKind::Var(decl, Some(value)));
-        (stmt, ident_to_expr(self.tcx, span, name))
+        (stmt, ExprBuilder::new(span).var(name, self.tcx))
     }
 }
 
-fn ident_to_expr(tcx: &TyCtx, span: Span, ident: Ident) -> Expr {
-    let ty = match tcx.get(ident).unwrap().as_ref() {
-        DeclKind::VarDecl(var_ref) => var_ref.borrow().ty.clone(),
-        _ => todo!(),
-    };
-    Shared::new(ExprData {
-        kind: ExprKind::Var(ident),
-        ty: Some(ty),
-        span,
-    })
-}
-
-fn subst<'a>(expr: Expr, iter: impl IntoIterator<Item = (&'a Param, Expr)>) -> Expr {
-    iter.into_iter().fold(expr.clone(), |acc, (param, rhs)| {
-        Shared::new(ExprData {
-            kind: ExprKind::Subst(param.name, rhs, acc),
-            ty: expr.ty.clone(),
-            span: expr.span.variant(SpanVariant::SpecCall),
-        })
-    })
+fn subst<'a>(expr: &Expr, substs: impl IntoIterator<Item = (&'a Param, Expr)>) -> Expr {
+    let builder = ExprBuilder::new(expr.span.variant(SpanVariant::SpecCall));
+    builder.subst(
+        expr.clone(),
+        substs.into_iter().map(|(param, arg)| (param.name, arg)),
+    )
 }
 
 #[cfg(test)]
 mod test {
 
     use crate::driver::commands::verify::verify_test;
+
+    #[test]
+    fn call_with_default_post() {
+        let source = r#"
+            coproc charge() -> () pre 1 { tick 1 }
+            coproc client() -> () pre 1 post 0 { charge() charge() }
+        "#;
+        assert!(!verify_test(source).0.unwrap());
+    }
+
+    #[test]
+    fn call_with_multiple_posts() {
+        let source = r#"
+            proc skip() -> () pre 1 post 1 post 2 {}
+            proc client() -> () pre 1 post 1 { skip() }
+        "#;
+        assert!(verify_test(source).0.unwrap());
+    }
+
+    #[test]
+    fn recursive_call_arguments() {
+        let source = r#"
+            coproc count(x: UInt, y: UInt) -> (r: UInt) pre x post r {
+                if y > 0 { r = count(y, 0) } else { r = x }
+            }
+        "#;
+        assert!(!verify_test(source).0.unwrap());
+    }
+
+    #[test]
+    fn recursive_call_swapped_outputs() {
+        let source = r#"
+            proc swap(t: Bool) -> (x: Bool, y: Bool) pre 1 post [x] {
+                if t { y, x = swap(false) } else { x = true y = false }
+            }
+        "#;
+        assert!(!verify_test(source).0.unwrap());
+    }
 
     /// Test the classic bug when encoding procedure calls. When a variable
     /// occurs on both the left-hand side and the right-hand side of a procedure
@@ -325,7 +349,7 @@ mod test {
                 post [x == 0]
             {
                 x = 2
-                @unroll(3, 0)
+                @unroll(3)
                 while x > 0 {
                     var y: UInt = dec(x)
                     x = y

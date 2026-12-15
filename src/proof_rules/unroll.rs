@@ -5,32 +5,27 @@
 //! - `k`: the number of times the loop will be unrolled
 //! - `terminator` (optional): the terminator of the loop, inferred from the calculus when omitted
 
-use std::{any::Any, fmt};
+use std::fmt;
 
 use crate::{
     ast::{
-        visit::VisitorMut, Direction, Expr, ExprBuilder, Files, Ident, SourceFilePath, Span,
-        Spanned, Stmt, Symbol, TyKind,
+        Expr, Files, Ident, SourceFilePath, Span, Spanned, Stmt, Symbol, TyKind, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
     intrinsic::annotations::{
-        tycheck_annotation_call_with_optional_args, AnnotationDecl, AnnotationError, Calculus,
+        AnnotationDecl, AnnotationError, tycheck_annotation_call_with_optional_args,
     },
-    proof_rules::calculus::{ApproximationKind, FixpointKind},
     slicing::wrap_with_error_message,
     tyctx::TyCtx,
 };
 
 use super::{
-    infer_fixpoint_kind,
-    util::{
-        default_fixpoint_kind_from_terminator, encode_unroll, hey_const, intrinsic_param, lit_u128,
-        select_terminator, terminator_mismatch_diagnostic,
-    },
-    Encoding, EncodingEnvironment, GeneratedEncoding,
+    Encoding, EncodingEnvironment, GeneratedEncoding, LoopExplanation, ProcContext, Terminator,
+    WhileLoop,
+    util::{hey_const, intrinsic_param, loop_depth},
 };
 
 pub struct UnrollAnnotation(AnnotationDecl);
@@ -74,7 +69,9 @@ impl Encoding for UnrollAnnotation {
         call_span: Span,
         args: &mut [Expr],
     ) -> Result<(), TycheckError> {
-        tycheck_annotation_call_with_optional_args(tycheck, call_span, &self.0, args, 1)
+        tycheck_annotation_call_with_optional_args(tycheck, call_span, &self.0, args, 1)?;
+        loop_depth(&args[0])?;
+        Ok(())
     }
 
     fn resolve(
@@ -86,58 +83,58 @@ impl Encoding for UnrollAnnotation {
         resolve.visit_exprs(args)
     }
 
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        _calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        let approx = match fixpoint_kind {
-            FixpointKind::Least => ApproximationKind::UNDER,
-            FixpointKind::Greatest { .. } => ApproximationKind::OVER,
-        };
-        approx & inner_approximation_kind
-    }
-
-    fn default_fixpoint_kind(&self, direction: Direction, args: &[Expr]) -> FixpointKind {
-        default_fixpoint_kind_from_terminator(direction, args.get(1))
-    }
-
     fn transform(
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        let k = lit_u128(&args[0]);
-        let explicit_terminator = args.get(1);
-
-        let semantics = infer_fixpoint_kind(self, enc_env.calculus, enc_env.direction, args);
-        let builder = ExprBuilder::new(enc_env.call_span);
-        let terminator = select_terminator(semantics, explicit_terminator, builder);
-        let diagnostic =
-            terminator_mismatch_diagnostic(self.name(), semantics, explicit_terminator, builder);
-
+        let Unrolling {
+            k,
+            terminator,
+            cutoff: [assert, assume],
+        } = Unrolling::new(tcx, args, enc_env.call_span, enc_env.proc);
         let error_msg = format!("loop unrolling limit might be reached (k = {k})");
-        let [assert, assume] = hey_const(enc_env.call_span, &terminator, enc_env.direction, tcx);
         let terminator_stmts = vec![wrap_with_error_message(assert, &error_msg), assume];
 
-        // Extend the loop k times without intermediate assertions.
-        let buf = encode_unroll(&enc_env, inner_stmt, k, terminator_stmts);
+        // extend the loop k times without intermediate assertions
+        let buf = loop_stmt.unroll(enc_env.stmt_span, k, terminator_stmts);
 
-        Ok(GeneratedEncoding {
-            block: Spanned::new(enc_env.stmt_span, buf),
-            decls: None,
-            diagnostics: diagnostic.into_iter().collect(),
+        Ok(terminator.finish(self.name(), Spanned::new(enc_env.stmt_span, buf)))
+    }
+
+    fn explain(
+        &self,
+        tcx: &TyCtx,
+        args: &[Expr],
+        span: Span,
+        proc: ProcContext,
+    ) -> Option<LoopExplanation> {
+        let Unrolling { k, cutoff, .. } = Unrolling::new(tcx, args, span, proc);
+        Some(LoopExplanation::Unroll {
+            k,
+            cutoff: cutoff.into(),
         })
     }
+}
 
-    fn is_terminator(&self) -> bool {
-        false
-    }
+struct Unrolling {
+    k: usize,
+    terminator: Terminator,
+    cutoff: [Stmt; 2],
+}
 
-    fn as_any(&self) -> &dyn Any {
-        self
+impl Unrolling {
+    fn new(tcx: &TyCtx, args: &[Expr], span: Span, proc: ProcContext) -> Self {
+        let k = loop_depth(&args[0]).expect("typechecked unrolling depth");
+        let terminator = proc.terminator(span, args.get(1));
+        // either polarity encodes the same constant, so match the procedure for slicing
+        let cutoff = hey_const(span, &terminator.value, proc.direction, tcx);
+        Self {
+            k,
+            terminator,
+            cutoff,
+        }
     }
 }

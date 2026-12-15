@@ -8,6 +8,7 @@ use super::{
 pub trait VisitorMut: Sized {
     type Err;
 
+    #[cfg(test)]
     fn visit_decls(&mut self, decls: &mut Vec<DeclKind>) -> Result<(), Self::Err> {
         for d in decls {
             self.visit_decl(d)?;
@@ -25,7 +26,7 @@ pub trait VisitorMut: Sized {
             DeclKind::ProcIntrin(_) | DeclKind::FuncIntrin(_) | DeclKind::AnnotationDecl(_) => {
                 Ok(())
             }
-            DeclKind::LabelDecl(ref mut ident) => self.visit_ident(ident),
+            DeclKind::LabelDecl(ident) => self.visit_ident(ident),
         }
     }
 
@@ -104,7 +105,7 @@ pub fn walk_proc<V: VisitorMut>(
     drop(proc);
     let proc = proc_ref.borrow(); // only take a shared reference to the declaration now
     let mut body = proc.body.borrow_mut();
-    if let Some(ref mut block) = &mut *body {
+    if let Some(block) = &mut *body {
         visitor.visit_block(block)?;
     }
     Ok(())
@@ -118,8 +119,8 @@ pub fn walk_param<V: VisitorMut>(visitor: &mut V, param: &mut Param) -> Result<(
 
 pub fn walk_proc_spec<V: VisitorMut>(visitor: &mut V, spec: &mut ProcSpec) -> Result<(), V::Err> {
     match spec {
-        ProcSpec::Requires(ref mut expr) => visitor.visit_expr(expr)?,
-        ProcSpec::Ensures(ref mut expr) => visitor.visit_expr(expr)?,
+        ProcSpec::Requires(expr) => visitor.visit_expr(expr)?,
+        ProcSpec::Ensures(expr) => visitor.visit_expr(expr)?,
     }
     Ok(())
 }
@@ -152,7 +153,7 @@ pub fn walk_func<V: VisitorMut>(
     drop(func);
     let func = func_ref.borrow();
     let mut body = func.body.borrow_mut();
-    if let Some(ref mut body) = &mut *body {
+    if let Some(body) = &mut *body {
         visitor.visit_expr(body)?;
     }
     Ok(())
@@ -160,8 +161,8 @@ pub fn walk_func<V: VisitorMut>(
 
 pub fn walk_ty<V: VisitorMut>(visitor: &mut V, ty: &mut TyKind) -> Result<(), V::Err> {
     match ty {
-        TyKind::List(ref mut element_ty) => visitor.visit_ty(element_ty)?,
-        TyKind::Unresolved(ref mut ident) => visitor.visit_ident(ident)?,
+        TyKind::List(element_ty) => visitor.visit_ty(element_ty)?,
+        TyKind::Unresolved(ident) => visitor.visit_ident(ident)?,
         _ => (),
     }
     Ok(())
@@ -199,9 +200,11 @@ pub fn walk_expr<V: VisitorMut>(visitor: &mut V, e: &mut Expr) -> Result<(), V::
             walk_quant_ann(visitor, ann)?;
             visitor.visit_expr(expr)?;
         }
-        ExprKind::Subst(ref mut ident, ref mut by, ref mut expr) => {
-            visitor.visit_ident(ident)?;
-            visitor.visit_expr(by)?;
+        ExprKind::Subst(ref mut substs, ref mut expr) => {
+            for (ident, value) in substs {
+                visitor.visit_ident(ident)?;
+                visitor.visit_expr(value)?;
+            }
             visitor.visit_expr(expr)?;
         }
         ExprKind::Lit(_) => {}
@@ -210,7 +213,7 @@ pub fn walk_expr<V: VisitorMut>(visitor: &mut V, e: &mut Expr) -> Result<(), V::
 }
 
 pub fn walk_quant_ann<V: VisitorMut>(visitor: &mut V, ann: &mut QuantAnn) -> Result<(), V::Err> {
-    for trigger in &mut ann.triggers {
+    for trigger in ann.triggers.iter_mut() {
         for term in trigger.terms_mut() {
             visitor.visit_expr(term)?;
         }
@@ -220,7 +223,7 @@ pub fn walk_quant_ann<V: VisitorMut>(visitor: &mut V, ann: &mut QuantAnn) -> Res
 
 pub fn walk_stmt<V: VisitorMut>(visitor: &mut V, s: &mut Stmt) -> Result<(), V::Err> {
     match &mut s.node {
-        StmtKind::Seq(ref mut block) => {
+        StmtKind::Seq(block) => {
             visitor.visit_stmts(block)?;
         }
         StmtKind::Var(decl, init) => {
@@ -230,61 +233,61 @@ pub fn walk_stmt<V: VisitorMut>(visitor: &mut V, s: &mut Stmt) -> Result<(), V::
             }
             visitor.visit_var_decl(decl)?;
         }
-        StmtKind::Assign(ref mut lhses, ref mut rhs) => {
+        StmtKind::Assign(lhses, rhs) => {
             for lhs in lhses {
                 visitor.visit_ident(lhs)?;
             }
             visitor.visit_expr(rhs)?;
         }
-        StmtKind::Havoc(_dir, ref mut idents) => {
+        StmtKind::Havoc(_dir, idents) => {
             for ident in idents {
                 visitor.visit_ident(ident)?;
             }
         }
-        StmtKind::Assert(_dir, ref mut expr) => {
+        StmtKind::Assert(_dir, expr) => {
             visitor.visit_expr(expr)?;
         }
-        StmtKind::Assume(_dir, ref mut expr) => {
+        StmtKind::Assume(_dir, expr) => {
             visitor.visit_expr(expr)?;
         }
-        StmtKind::Compare(_dir, ref mut expr) => {
+        StmtKind::Compare(_dir, expr) => {
             visitor.visit_expr(expr)?;
         }
         StmtKind::Negate(_dir) => {}
         StmtKind::Validate(_dir) => {}
-        StmtKind::Tick(ref mut expr) => {
+        StmtKind::Tick(expr) => {
             visitor.visit_expr(expr)?;
         }
-        StmtKind::Weigh(ref mut expr) => {
+        StmtKind::Weigh(expr) => {
             visitor.visit_expr(expr)?;
         }
-        StmtKind::Demonic(ref mut block1, ref mut block2) => {
+        StmtKind::Demonic(block1, block2) => {
             visitor.visit_block(block1)?;
             visitor.visit_block(block2)?;
         }
-        StmtKind::Angelic(ref mut block1, ref mut block2) => {
+        StmtKind::Angelic(block1, block2) => {
             visitor.visit_block(block1)?;
             visitor.visit_block(block2)?;
         }
-        StmtKind::Additive(ref mut block1, ref mut block2) => {
+        StmtKind::Additive(block1, block2) => {
             visitor.visit_block(block1)?;
             visitor.visit_block(block2)?;
         }
-        StmtKind::If(ref mut cond, ref mut block1, ref mut block2) => {
+        StmtKind::If(cond, block1, block2) => {
             visitor.visit_expr(cond)?;
             visitor.visit_block(block1)?;
             visitor.visit_block(block2)?;
         }
-        StmtKind::While(ref mut cond, ref mut block) => {
+        StmtKind::While(cond, block) => {
             visitor.visit_expr(cond)?;
             visitor.visit_block(block)?;
         }
-        StmtKind::Annotation(_, ref mut ident, ref mut args, ref mut stmt) => {
+        StmtKind::Annotation(_, ident, args, stmt) => {
             visitor.visit_ident(ident)?;
             visitor.visit_exprs(args)?;
             visitor.visit_stmt(stmt)?;
         }
-        StmtKind::Label(ref mut ident) => {
+        StmtKind::Label(ident) => {
             visitor.visit_ident(ident)?;
         }
     }

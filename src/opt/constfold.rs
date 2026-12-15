@@ -2,13 +2,13 @@
 //! solver backend, but useful to be used the verification condition explanation
 //! UI for the user.
 
-use num::{bigint::Sign, BigInt, BigRational, One, Zero};
+use num::{One, Zero};
 use z3rro::eureal::ConcreteEUReal;
 
 use crate::ast::{
-    util::{is_bot_lit, is_top_lit},
-    visit::{walk_expr, VisitorMut},
     BinOpKind, Expr, ExprBuilder, ExprKind, LitKind, TyKind, UnOpKind,
+    util::{is_bot_lit, is_top_lit},
+    visit::{VisitorMut, walk_expr},
 };
 
 /// Currently very naive constant folding implementation that does bottom-up
@@ -83,6 +83,11 @@ impl VisitorMut for ConstFold {
             }
             ExprKind::Unary(op, expr) => {
                 match op.node {
+                    UnOpKind::Not | UnOpKind::Non if *ty == TyKind::Bool => {
+                        if let ExprKind::Lit(LitKind::Bool(value)) = expr.kind {
+                            *e = builder.bool_lit(!value);
+                        }
+                    }
                     UnOpKind::Not => {
                         if is_zero_lit(expr) {
                             *e = builder.top_lit(ty);
@@ -103,9 +108,9 @@ impl VisitorMut for ConstFold {
                         }
                     }
                     UnOpKind::Iverson => {
-                        if is_zero_lit(expr) {
+                        if is_bot_lit(expr) {
                             *e = builder.zero_lit(ty);
-                        } else if is_one_lit(expr) {
+                        } else if is_top_lit(expr) {
                             *e = builder.one_lit(ty);
                         }
                     }
@@ -119,18 +124,17 @@ impl VisitorMut for ConstFold {
         }
 
         match &e.kind {
-            ExprKind::Binary(op, ref lhs, ref rhs) => {
+            ExprKind::Binary(op, lhs, rhs) => {
                 if let Some(const_expr) = const_binop(builder, ty, op.node, lhs, rhs) {
                     *e = const_expr;
                 }
             }
-            ExprKind::Ite(_cond, ref lhs, ref rhs) => {
+            ExprKind::Ite(_cond, lhs, rhs) => {
                 if let (ExprKind::Lit(lhs_lit), ExprKind::Lit(rhs_lit)) =
                     (&deref_cast(lhs).kind, &deref_cast(rhs).kind)
+                    && lhs_lit == rhs_lit
                 {
-                    if lhs_lit.node == rhs_lit.node {
-                        *e = lhs.clone();
-                    }
+                    *e = lhs.clone();
                 }
             }
             _ => (),
@@ -149,36 +153,23 @@ fn deref_cast(e: &Expr) -> &Expr {
 
 fn is_zero_lit(e: &Expr) -> bool {
     match &deref_cast(e).kind {
-        ExprKind::Lit(lit) => match &lit.node {
-            LitKind::UInt(v) => v.is_zero(),
-            LitKind::Frac(ratio) => Zero::is_zero(ratio),
-            _ => false,
-        },
+        ExprKind::Lit(LitKind::UInt(v)) => v.is_zero(),
+        ExprKind::Lit(LitKind::Frac(ratio)) => ratio.is_zero(),
         _ => false,
     }
 }
 
 pub fn is_one_lit(e: &Expr) -> bool {
     match &deref_cast(e).kind {
-        ExprKind::Lit(lit) => match &lit.node {
-            LitKind::UInt(v) => v.is_one(),
-            LitKind::Frac(ratio) => One::is_one(ratio),
-            _ => false,
-        },
+        ExprKind::Lit(LitKind::UInt(v)) => v.is_one(),
+        ExprKind::Lit(LitKind::Frac(ratio)) => ratio.is_one(),
         _ => false,
     }
 }
 
 fn extract_const_number(e: &Expr) -> Option<ConcreteEUReal> {
     match &deref_cast(e).kind {
-        ExprKind::Lit(lit) => match &lit.node {
-            LitKind::UInt(v) => Some(ConcreteEUReal::Real(BigRational::from_integer(
-                BigInt::from_biguint(Sign::Plus, v.clone()),
-            ))),
-            LitKind::Frac(ratio) => Some(ConcreteEUReal::Real(ratio.clone())),
-            LitKind::Infinity => Some(ConcreteEUReal::Infinity),
-            _ => None,
-        },
+        ExprKind::Lit(lit) => lit.as_eureal(),
         _ => None,
     }
 }
@@ -226,12 +217,7 @@ fn const_binop(
             ConcreteEUReal::Infinity => unreachable!(),
         },
         TyKind::UInt => match res {
-            ConcreteEUReal::Real(ratio) => {
-                let u = ratio.to_integer().try_into().unwrap();
-                let mut e = builder.uint(u);
-                e.ty = Some(TyKind::UInt);
-                Some(e)
-            }
+            ConcreteEUReal::Real(ratio) => Some(builder.big_uint(ratio.to_integer().to_biguint()?)),
             ConcreteEUReal::Infinity => unreachable!(),
         },
         _ => None,

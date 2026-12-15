@@ -1,20 +1,19 @@
 [workspace]
 members = [
-    "scooter",
     "jani",
     "z3rro"
 ]
 
 [package]
 name = "caesar"
-version = "4.2.0"
+version = "4.4.0"
 authors = ["Philipp Schroer <phisch@cs.rwth-aachen.de>"]
 description = "Caesar is a deductive verifier for probabilistic programs."
 homepage = "https://www.caesarverifier.org/"
 repository = "https://github.com/moves-rwth/caesar"
 license = "MIT"
 keywords = ["verification", "probabilistic programming"]
-edition = "2021"
+edition = "2024"
 build = "build.rs" # LALRPOP preprocessing
 
 [features]
@@ -31,16 +30,20 @@ string-interner = "0.20"
 lalrpop-util = { version = "0.23", features = ["lexer"] }
 z3 = "^0.13.2"
 ref-cast = "1.0"
+rclite = { git = "https://github.com/Philipp15b/rclite", branch = "refactor/simplify-rc-and-arc" }
 replace_with = "0.1"
 num = "0.4"
 tracing = "0.1"
 tracing-subscriber = { version = "^0.3.3", features = ["env-filter", "json"] }
 pathdiff = "0.2"
-tokio = { version = "1", features = ["time", "macros", "rt", "rt-multi-thread"] }
+tokio = { version = "1", features = ["time", "macros", "rt"] }
 hdrhistogram = "7.5"
 ariadne = "0.6"
 thiserror = "2.0"
 indexmap = "2.7"
+smallvec = "1"
+slice-dst = "1.6"
+erasable = "1.3"
 pretty = "0.12"
 z3rro = { path = "./z3rro" }
 dashmap = "6.1"
@@ -65,6 +68,9 @@ petgraph = "0.8.0"
 # Linux's /proc/self/statm can report less precise RSS than /proc/self/smaps.
 # It works under QEMU user-mode emulation, where smaps reports zero RSS.
 memory-stats = { version = "1.2.0", features = ["always_use_statm"] }
+
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread"] }
 
 [build-dependencies]
 lalrpop = "0.23"
@@ -92,5 +98,5 @@ opt-level = 3
 # we need to have cargo fetch z3.rs from the git repository, otherwise it will
 # not download the git submodule with z3's sources in them.
 [patch.crates-io]
-z3 = { git = 'https://github.com/prove-rs/z3.rs.git', rev = "8ae4720c2a2647bd7dca6a29fdec2fc4b69a5989" }
-z3-sys = { git = 'https://github.com/prove-rs/z3.rs.git', rev = "8ae4720c2a2647bd7dca6a29fdec2fc4b69a5989" }
+z3 = { git = 'https://github.com/Philipp15b/z3.rs.git', rev = "98948e7fa8a05801a5457e707d99e0721624c811" }
+z3-sys = { git = 'https://github.com/Philipp15b/z3.rs.git', rev = "98948e7fa8a05801a5457e707d99e0721624c811" }

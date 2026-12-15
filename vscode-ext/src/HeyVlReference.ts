@@ -17,6 +17,10 @@ const procedures = `${docs}heyvl/procs/`;
 const domains = `${docs}heyvl/domains/`;
 const numbers = `${docs}stdlib/numbers/`;
 const calculus = `${docs}proof-rules/approximations/#calculus-annotations`;
+const inductionBounds =
+    "With `@wp` or `@ert`, induction can prove upper bounds in a `coproc` or refute lower bounds in a `proc`. " +
+    "With `@wlp` or `@uwlp`, it can prove lower bounds in a `proc` or refute upper bounds in a `coproc`.\n\n" +
+    "Without a calculus annotation, induction checks a superinvariant in a `coproc` and a subinvariant in a `proc`.";
 
 function aliases(spellings: readonly string[], entry: ReferenceEntry): Record<string, ReferenceEntry> {
     return Object.fromEntries(spellings.map(spelling => [spelling, entry]));
@@ -189,16 +193,16 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
         details: "`vc[if + { S } else { T }](f) = vc[S](f) + vc[T](f)`.",
         documentation: `${statements}#nondeterministic-choices`,
     }),
-    forall: {
-        title: "forall — universal quantifier",
+    ...aliases(["forall", "∀"], {
+        title: "forall / ∀ — universal quantifier",
         description: "`forall x: T. b` is true when `b` holds for every value of `x` of type `T`.",
         documentation: `${expressions}#quantifiers`,
-    },
-    exists: {
-        title: "exists — existential quantifier",
+    }),
+    ...aliases(["exists", "∃"], {
+        title: "exists / ∃ — existential quantifier",
         description: "`exists x: T. b` is true when `b` holds for some value of `x` of type `T`.",
         documentation: `${expressions}#quantifiers`,
-    },
+    }),
     "@trigger": {
         title: "@trigger(expr, ...) — quantifier instantiation pattern",
         description: "Tells the SMT solver to instantiate a Boolean quantifier when it finds terms matching the given pattern.",
@@ -234,23 +238,23 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
         details: "In a `proc`, use `?(b)` for Boolean `pre` / `post` conditions and in `assert ?(b)` or `assume ?(b)`.",
         documentation: `${procedures}#embedding-boolean-specifications`,
     },
-    "!?": {
-        title: "!?(b) — dual Boolean embedding",
+    ...aliases(["!?", "¬?"], {
+        title: "!?(b) / ¬?(b) — dual Boolean embedding",
         description: "Embeds a Boolean expression into `EUReal`: `!?(b)` is `0` when `b` is true and `∞` otherwise.",
         details: "In a `coproc`, use `!?(b)` for Boolean `pre` / `post` conditions and in `coassert !?(b)` or `coassume !?(b)`.",
         documentation: `${procedures}#usually-you-want-coembed`,
-    },
+    }),
     ...aliases(["[", "]"], {
         title: "[b] — Iverson bracket",
         description: "The `EUReal` indicator of a Boolean expression: `[b]` is `1` when `b` is true and `0` otherwise.",
         documentation: `${expressions}#expression-syntax`,
     }),
-    "!": {
-        title: "! — negation",
+    ...aliases(["!", "¬"], {
+        title: "! / ¬ — negation",
         description: "On `Bool`, negates truth. " +
             "On `EUReal`: `!e == ite(e == 0, ∞, 0)`.",
         documentation: `${expressions}#semantics-and-under-specified-expressions`,
-    },
+    }),
     "~": {
         title: "~ — conegation",
         description: "On `Bool`, negates truth. " +
@@ -304,27 +308,27 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
         description: "The greatest value of `EUReal`.",
         documentation: `${numbers}#eureal`,
     }),
-    ...aliases(["<", "<=", ">", ">="], {
-        title: "<, <=, >, >= — numeric comparison",
-        description: "Numeric comparisons `<`, `<=`, `>`, `>=` returning `Bool`.",
+    ...aliases(["<", "<=", "≤", ">", ">=", "≥"], {
+        title: "<, <=, ≤, >, >=, ≥ — numeric comparison",
+        description: "Compare two numbers and return a `Bool`.",
         documentation: `${expressions}#expression-syntax`,
     }),
-    ...aliases(["==", "!="], {
-        title: "== / != — equality / inequality",
+    ...aliases(["==", "!=", "≠"], {
+        title: "== / != / ≠ — equality / inequality",
         description: "`a == b` tests equality; `a != b` tests inequality. " +
             "Both return `Bool`.",
         documentation: `${expressions}#expression-syntax`,
     }),
-    "&&": {
-        title: "&& — Boolean conjunction",
+    ...aliases(["&&", "∧"], {
+        title: "&& / ∧ — Boolean conjunction",
         description: "`a && b` holds iff both Boolean operands are true.",
         documentation: `${expressions}#expression-syntax`,
-    },
-    "||": {
-        title: "|| — Boolean disjunction",
+    }),
+    ...aliases(["||", "∨"], {
+        title: "|| / ∨ — Boolean disjunction",
         description: "`a || b` holds iff at least one Boolean operand is true.",
         documentation: `${expressions}#expression-syntax`,
-    },
+    }),
     Bool: {
         title: "Bool — Boolean type",
         description: "The two truth values `false` and `true`.",
@@ -403,10 +407,9 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
     "@invariant": {
         title: "@invariant(I) — loop induction",
         description: "Verifies a loop using the candidate expectation `I` as its invariant.",
-        details: "Let `Φ(X)` be the pre-expectation of one guarded loop step with continuation `X`, using the loop's post-expectation on exit. " +
-            "The induction check is:\n\n" +
-            "```text\nproc:   I ≤ Φ(I)\ncoproc: I ≥ Φ(I)\n```\n\n" +
-            "This proves lower bounds on `wlp` / `uwlp` in a `proc`, and upper bounds on `wp` / `ert` in a `coproc`.",
+        details: "Let `Φ(I)` be the preexpectation of one guarded loop step with postexpectation `I` after the body and the loop's postexpectation on exit.\n\n" +
+            "```text\n@wp, @ert      I ≥ Φ(I)\n@wlp, @uwlp    I ≤ Φ(I)\n```\n\n" +
+            inductionBounds,
         documentation: `${docs}proof-rules/induction/#using-induction`,
     },
     "@k_induction": {
@@ -415,20 +418,20 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
         details: "`I` is the candidate expectation, and `k` is a positive integer literal. " +
             "The induction check allows `I` to be re-established after one, two, or up to `k` iterations. " +
             "With `k == 1`, this is ordinary loop induction.\n\n" +
-            "Proves lower bounds on `wlp` / `uwlp` in a `proc`, and upper bounds on `wp` / `ert` in a `coproc`.",
+            inductionBounds,
         documentation: `${docs}proof-rules/induction/#using-k-induction`,
     },
     "@unroll": {
-        title: "@unroll(k, terminator) — loop unrolling",
+        title: "@unroll(k) — loop unrolling",
         description: "Expands a loop into `k` guarded copies of its body.",
         details: "`k` is a non-negative integer literal. " +
-            "If the loop continues after those iterations, its remaining computation is replaced by the expectation `terminator`.\n\n" +
+            "If all `k` guard checks succeed, the remaining loop is replaced by the expectation `terminator`.\n\n" +
             "The optional `terminator` defaults to `0` for `@wp` / `@ert`, `1` for `@wlp`, and `∞` for `@uwlp`. " +
             "These defaults give lower bounds on `wp` / `ert` and upper bounds on `wlp` / `uwlp`.",
         documentation: `${docs}proof-rules/unrolling/#usage`,
     },
     "@omega_invariant": {
-        title: "@omega_invariant(n, I, terminator) — ω-invariants",
+        title: "@omega_invariant(n, I) — ω-invariants",
         description: "Proves a loop bound by induction over a sequence of expectations.",
         details: "`n` introduces a natural-number index within `I`; each index gives a candidate bound for a finite loop unrolling. " +
             "Let `Φ(X)` be the pre-expectation of one guarded loop step with continuation `X`, using the loop's post-expectation on exit.\n\n" +
@@ -466,6 +469,23 @@ export const HEYVL_REFERENCE: Readonly<Record<string, ReferenceEntry>> = {
             "- `prob(v)`: a lower bound on the probability of exiting or decreasing `V` by at least `decrease(v)`.\n" +
             "- `decrease(v)`: the size of the decrease required for progress.",
         documentation: `${docs}proof-rules/ast/#new-proof-rule`,
+    },
+    "@ast_sublevel": {
+        title: "@ast_sublevel(I, V, U, r, prob, bound) — almost-sure termination",
+        description: "Proves that a loop with a loop-free body terminates with probability one from states satisfying the invariant `I`, using a potential `V` and a separate rank `U: UInt`.",
+        details: "The expected potential after an iteration, counting zero on exit, must be at most its starting value. " +
+            "For every threshold `r`, whenever the loop is active and `V <= r`, the rank must be at most `bound` and the probability of exit or a strict decrease in `U` must be at least `prob > 0`.\n\n" +
+            "The logical variable `r` is in scope in `prob` and `bound`. " +
+            "Both expressions may also use variables unchanged by the loop.",
+        documentation: `${docs}proof-rules/ast-sublevel/#usage`,
+    },
+    pow: {
+        title: "pow(x, n) — exponentiation",
+        description: "Raises `x` to the power `n`. " +
+            "A `UInt` exponent preserves the type of the base (`UInt`, `Int`, `UReal` or `Real`). " +
+            "A `UReal` exponent requires a `UInt` or `UReal` base and gives a `UReal` result.",
+        example: "var probability: UReal = pow(0.5, n)",
+        documentation: `${docs}stdlib/powers/`,
     },
     flip: {
         title: "flip(p) — Bernoulli sampling",

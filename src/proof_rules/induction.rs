@@ -7,29 +7,25 @@
 //!
 //! `@invariant` is a syntactic sugar for 1-induction and it is equivalent to `@k-induction(1, expr)`.
 
-use std::{any::Any, fmt};
+use std::fmt;
 
 use crate::{
     ast::{
-        util::VariableCollector, visit::VisitorMut, Direction, Expr, Files, Ident, SourceFilePath,
-        Span, Spanned, Stmt, Symbol, TyKind,
+        Direction, Expr, Files, Ident, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol,
+        TyKind, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
-    intrinsic::annotations::{tycheck_annotation_call, AnnotationDecl, AnnotationError, Calculus},
-    proof_rules::calculus::{ApproximationKind, FixpointKind},
+    intrinsic::annotations::{AnnotationDecl, AnnotationError, tycheck_annotation_call},
     slicing::{wrap_with_error_message, wrap_with_success_message},
     tyctx::TyCtx,
 };
 
 use super::{
-    util::{
-        encode_extend, encode_iter, encode_loop_spec, hey_const, intrinsic_param, lit_u128,
-        one_arg, two_args,
-    },
-    Encoding, EncodingEnvironment, GeneratedEncoding,
+    Encoding, EncodingEnvironment, GeneratedEncoding, LoopExplanation, ProcContext, WhileLoop,
+    util::{encode_iteration_post, encode_loop_spec, hey_const, intrinsic_param, loop_depth},
 };
 
 /// The "@induction" encoding is just syntactic sugar for 1-induction.
@@ -87,44 +83,28 @@ impl Encoding for InvariantAnnotation {
         resolve.visit_exprs(args)
     }
 
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        _calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        let approx = match fixpoint_kind {
-            FixpointKind::Least => ApproximationKind::OVER,
-            FixpointKind::Greatest { .. } => ApproximationKind::UNDER,
-        };
-        approx & inner_approximation_kind
-    }
-
-    fn default_fixpoint_kind(&self, direction: Direction, _args: &[Expr]) -> FixpointKind {
-        match direction {
-            Direction::Up => FixpointKind::Least,
-            Direction::Down => FixpointKind::Greatest { one_bounded: false },
-        }
-    }
-
     fn transform(
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        let [invariant] = one_arg(args);
-        let k = 1;
-        transform_k_induction(tcx, inner_stmt, enc_env, k, invariant)
+        Ok(transform_k_induction(tcx, 1, &args[0], loop_stmt, enc_env))
     }
 
-    fn is_terminator(&self) -> bool {
-        false
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
+    fn explain(
+        &self,
+        _tcx: &TyCtx,
+        args: &[Expr],
+        _span: Span,
+        _proc: ProcContext,
+    ) -> Option<LoopExplanation> {
+        let invariant = &args[0];
+        Some(LoopExplanation::Invariant {
+            entry_bound: invariant.clone(),
+            body_post: invariant.clone(),
+        })
     }
 }
 
@@ -180,111 +160,65 @@ impl Encoding for KIndAnnotation {
         args: &mut [Expr],
     ) -> Result<(), TycheckError> {
         tycheck_annotation_call(tycheck, call_span, &self.0, args)?;
-        Ok(())
-    }
-
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        _calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        let approx = match fixpoint_kind {
-            FixpointKind::Least => ApproximationKind::OVER,
-            FixpointKind::Greatest { .. } => ApproximationKind::UNDER,
-        };
-        approx & inner_approximation_kind
-    }
-
-    fn default_fixpoint_kind(&self, direction: Direction, _args: &[Expr]) -> FixpointKind {
-        match direction {
-            Direction::Up => FixpointKind::Least,
-            Direction::Down => FixpointKind::Greatest { one_bounded: false },
+        if loop_depth(&args[0])? == 0 {
+            return Err(TycheckError::InvalidArgument {
+                span: args[0].span,
+                message: "k must be greater than 0.",
+            });
         }
+        Ok(())
     }
 
     fn transform(
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        let [k, invariant] = two_args(args);
-        let k_val: u128 = lit_u128(k);
-
-        if k_val == 0 {
-            return Err(AnnotationError::WrongArgument {
-                span: enc_env.call_span,
-                arg: k.clone(),
-                message: String::from("k must be greater than 0."),
-            });
-        }
-
-        transform_k_induction(tcx, inner_stmt, enc_env, k_val, invariant)
-    }
-
-    fn is_terminator(&self) -> bool {
-        false
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
+        let k = loop_depth(&args[0]).expect("typechecked induction depth");
+        Ok(transform_k_induction(tcx, k, &args[1], loop_stmt, enc_env))
     }
 }
 
-/// Generic implementation of the encoding for both k-induction and induction.
-/// Since induction is just 1-induction, we can reuse almost all of the code.
+/// Encode both Park induction (k = 1) and k-induction.
 fn transform_k_induction(
     tcx: &TyCtx,
-    inner_stmt: &Stmt,
-    enc_env: EncodingEnvironment,
-    k: u128,
+    k: usize,
     invariant: &Expr,
-) -> Result<GeneratedEncoding, AnnotationError> {
+    loop_stmt: WhileLoop<'_>,
+    enc_env: EncodingEnvironment,
+) -> GeneratedEncoding {
     let annotation_span = enc_env.call_span;
-    let direction = enc_env.direction;
+    let direction = enc_env.proc.induction_direction();
 
-    let visitor = VariableCollector::from_stmt(inner_stmt);
-    let havoc_vars = visitor.modified_variables.into_iter().collect();
+    let havoc_vars = loop_stmt
+        .variables()
+        .modified_variables
+        .into_iter()
+        .collect();
+    let mut buf = encode_induction_spec(annotation_span, invariant, havoc_vars, direction);
 
-    let mut buf = vec![];
-
-    // Construct the specification of the k-induction encoding
-    buf.extend(encode_induction_spec(
-        annotation_span,
-        invariant,
-        havoc_vars,
-        direction,
-    ));
-
-    // If we do Park induction here, then use the terminator with error and
-    // success messages. If we do k-induction with k > 1, then do not emit
-    // these messages - they're not accurate then.
-    let terminator = if k == 1 {
+    // the messages about a single inductive step apply only to Park induction
+    let mut next = if k == 1 {
         park_iteration_terminator(annotation_span, invariant, direction, tcx)
     } else {
         hey_const(annotation_span, invariant, direction, tcx).into()
     };
 
-    // Extend the loop k-1 times with the opposite direction
-    let next_iter = encode_extend(
-        &enc_env,
-        inner_stmt,
-        k - 1,
-        invariant,
-        direction.toggle(),
-        terminator,
-    );
+    // between iterations, check the invariant in the opposite direction
+    for _ in 1..k {
+        next = vec![
+            Spanned::new(
+                annotation_span,
+                StmtKind::Assert(direction.toggle(), invariant.clone()),
+            ),
+            loop_stmt.iteration(enc_env.stmt_span, next),
+        ];
+    }
+    buf.push(loop_stmt.iteration(enc_env.stmt_span, next));
 
-    // Encode the last iteration in the normal direction
-    buf.push(encode_iter(&enc_env, inner_stmt, next_iter).unwrap());
-
-    Ok(GeneratedEncoding {
-        block: Spanned::new(enc_env.stmt_span, buf),
-        decls: None,
-        diagnostics: vec![],
-    })
+    GeneratedEncoding::inline(Spanned::new(enc_env.stmt_span, buf), direction)
 }
 
 /// Encode the loop "spec call" with respective error messages.
@@ -299,7 +233,8 @@ fn encode_induction_spec(
         Direction::Up => "pre ≱ I",
     };
     let error_msg = format!("pre might not entail the invariant ({error_condition})");
-    let [assert, havoc, validate, assume] = encode_loop_spec(span, invariant, variables, direction);
+    let [assert, havoc, validate, assume] =
+        encode_loop_spec(span, invariant, variables, invariant, direction);
     vec![
         wrap_with_error_message(assert, &error_msg),
         havoc,
@@ -320,9 +255,5 @@ fn park_iteration_terminator(
         Direction::Up => "I ≱ 𝚽(I)",
     };
     let error_msg = format!("invariant might not be inductive ({error_condition})");
-    let [assert, assume] = hey_const(span, expr, direction, tcx);
-    vec![
-        wrap_with_error_message(assert, &error_msg),
-        wrap_with_success_message(assume, "while could be an if statement"),
-    ]
+    encode_iteration_post(span, expr, direction, tcx, &error_msg)
 }

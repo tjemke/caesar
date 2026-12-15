@@ -10,8 +10,9 @@ use std::{
 };
 
 use crate::{
-    intrinsic::{annotations::AnnotationKind, FuncIntrin, ProcIntrin},
-    pretty::{parens_group, pretty_block, Doc, SimplePretty},
+    intrinsic::{FuncIntrin, ProcIntrin, annotations::AnnotationKind},
+    pretty::{Doc, SimplePretty, parens_group, pretty_block},
+    util::ThinSlice,
 };
 
 use super::{Block, Direction, Expr, Ident, Span, Spanned, TyKind};
@@ -346,13 +347,9 @@ impl ProcDecl {
     }
 
     pub fn return_ty(&self) -> TyKind {
-        TyKind::Tuple(
-            self.outputs
-                .node
-                .iter()
-                .map(|param| *param.ty.clone())
-                .collect(),
-        )
+        TyKind::Tuple(ThinSlice::new(
+            self.outputs.node.iter().map(|param| (*param.ty).clone()),
+        ))
     }
 }
 

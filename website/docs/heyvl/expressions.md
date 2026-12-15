@@ -37,9 +37,10 @@ The syntax of expressions (`Expr`) consists of the following parts:
   * Logical And: `Expr && Expr`
   * Logical Or: `Expr || Expr`
   * Equals: `Expr == Expr`
-  * Less Than: `Expr <= Expr`
-  * Not Equals: `Expr != Expr`
-  * Greater Or Equals: `Expr >= Expr`
+  * Less Than: `Expr < Expr`
+  * Less Than or Equal: `Expr <= Expr`
+  * Not Equal: `Expr != Expr`
+  * Greater Than or Equal: `Expr >= Expr`
   * Greater: `Expr > Expr`
 * Binary Lattice and Heyting Algebra Operators (on types [`Bool`](../stdlib/) and [`EUReal`](../stdlib/numbers.md#eureal)):
   * Binary Minimum/Infimum: `Expr ⊓ Expr` or `Expr \cap Expr`
@@ -54,8 +55,12 @@ The syntax of expressions (`Expr`) consists of the following parts:
   * Multiplication: `Expr * Expr`
   * Division: `Expr / Expr`
   * Modulo: `Expr % Expr`
+  * [Exponentiation](../stdlib/powers.md) with `pow(Expr, Expr)`
 * Other Expressions:
-  * [Let Expressions](#let-expressions): `let(Ident, Expr, Expr)`
+  * [Let Expressions and Substitutions](#let-expressions)
+    * `let(Ident, Expr, Expr)`
+    * `Expr[Ident -> Expr, ...]`
+  * [Casts](#casts) `cast(Type, Expr)`
   * [If-Then-Else Expressions](#if-then-else): `ite(Expr, Expr, Expr)`
   * [Function Calls](domains.md): `Ident(Expr, ..., Expr)`
   * Negation: `!Expr`
@@ -68,7 +73,11 @@ The syntax of expressions (`Expr`) consists of the following parts:
   * Integers: given by regular expression `[0-9]+` (default type: `UInt`)
   * Decimals: given by regular expression `[0-9]+\.[0-9]+` (default type: `UReal`)
   * Boolean Constants: `true` and `false`
-* Identifiers (`Ident`): Names of things, from the language of the regular expression `[_a-zA-Z][_a-zA-Z0-9']*`.
+* Identifiers (`Ident`) such as `x`, `x_1`, and `x'` start with a letter or `_`.
+  After the first character, digits (`0` to `9`) and apostrophes (`'`) are also allowed.
+  HeyVL accepts ASCII and Fraktur letters, the Greek capitals `ΓΔΘΛΞΠΣΦΨΩ`, and unaccented lowercase Greek letters except omicron.
+
+HeyVL also accepts `≤` for `<=`, `≥` for `>=`, `≠` for `!=`, `∧` for `&&`, `∨` for `||`, `¬` for `!`, `∀` for `forall`, and `∃` for `exists`.
 
 Types (`Type`) are types from Caesar's [standard library](../stdlib/) and user-defined types from [domains](domains.md).
 
@@ -78,7 +87,7 @@ From tightest (top) to loosest (bottom):
 
 | Level | Operators / Forms | Associativity |
 | --- | --- | --- |
-| 0 | `let`, `ite`, calls, literals, variables, parentheses, `[e]`, `!`, `~`, `?` | n/a |
+| 0 | `let`, `ite`, `cast`, calls, literals, variables, parentheses, `[e]`, `e[x -> v]`, `!`, `~`, `?` | n/a |
 | 1 | `*`, `/`, `%` | left |
 | 2 | `+`, `-` | left |
 | 3 | `⊓` (`\cap`), `⊔` (`\cup`) | left |
@@ -88,6 +97,9 @@ From tightest (top) to loosest (bottom):
 | 7 | `\|\|` | left |
 | 8 | `→` (`==>`), `←` (`<==`), `↘`, `↖` | right |
 | 9 | `inf`, `sup`, `exists`, `forall` | binder (loosest) |
+
+Substitution binds more tightly than prefix and binary operators.
+For example, `x + x[x -> 1]` gives `x + 1`, while `(x + x)[x -> 1]` gives `1 + 1`.
 
 :::info Transition Period
 Operator precedence was changed with [Caesar 4.0](/blog/2026/03/14/caesar-4-0).
@@ -145,18 +157,32 @@ The first parameter is the Boolean expression.
 If it evaluates to `true`, the result of evaluating the second expression is returned.
 Otherwise, the third expression is evaluated.
 
-## Let Expressions
+## Let Expressions and Substitutions {#let-expressions}
 
-`let` expressions enable the declaration of local variables within an expression.
-For example:
-```heyvl
-var x: UInt = let(b, true, ite(b, 32, 64));
-```
-The `let` expression creates a new local variable `b` and sets its value to `true`.
-This variable `b` is available within the `let` expression's third argument.
+The expression `let(x, v, e)` evaluates `e` with the local variable `x` bound to the value of `v`.
+Caesar infers the type of `x` from `v`.
+For example, `let(x, 2, x + 1)` evaluates to `3`.
 
-In contrast to variable declaration statements using `var`, `let` expressions do not require type annotations.
-The type of the variable is inferred from the second expression.
+The substitution `e[x -> v]` replaces each free occurrence of `x` in `e` with `v`.
+For example, `(x + 1)[x -> 2]` gives `2 + 1`.
+For a single variable, `e[x -> v]` is equivalent to `let(x, v, e)`.
+
+Several replacements in one pair of brackets form a **simultaneous substitution**.
+Each right-hand side uses the values in scope before the substitution.
+Separate pairs of brackets apply substitutions from left to right.
+
+| Expression for `x` and `y` of type `UInt` | Result |
+| --- | --- |
+| `(x < y)[x -> y, y -> x]` | `y < x` |
+| `(x < y)[x -> y][y -> x]` | First `y < y`, then `x < x` |
+
+## Casts
+
+The expression `cast(T, e)` converts the value of `e` to type `T`.
+Caesar permits the same [numeric conversions](../stdlib/numbers.md) that it can perform implicitly.
+
+For example, `cast(Int, 0) - 1` evaluates to `-1` because the subtraction uses `Int`.
+In `cast(Int, 0 - 1)`, the subtraction uses `UInt` and gives `0` before the cast.
 
 ## Quantifiers
 

@@ -9,15 +9,16 @@ use z3rro::{
 
 use crate::{
     ast::{
-        BinOpKind, DeclKind, DeclRef, Expr, ExprBuilder, ExprData, ExprKind, Ident, LitKind,
-        Shared, Span, Spanned, Symbol, TyKind, UnOpKind, VarDecl, VarKind,
+        BinOpKind, DeclKind, DeclRef, Expr, ExprBuilder, ExprData, ExprKind, Ident, LitKind, Span,
+        Symbol, TyKind, UnOpKind, VarDecl, VarKind,
     },
     smt::{
-        funcs::{axiomatic::AxiomaticFunctionEncoder, FunctionEncoder},
-        translate_exprs::TranslateExprs,
         DepConfig, SmtCtx,
+        funcs::{FunctionEncoder, axiomatic::AxiomaticFunctionEncoder},
+        translate_exprs::TranslateExprs,
     },
     tyctx::TyCtx,
+    util::Shared,
 };
 
 /// Expression generator for Boolean and EUReal expressions.
@@ -30,6 +31,7 @@ struct ExprGen {
 
 impl ExprGen {
     fn new() -> Self {
+        let builder = ExprBuilder::new(Span::dummy_span());
         let bool_names: Vec<Ident> = ["a", "b", "c", "d"]
             .iter()
             .map(|n| Ident::with_dummy_span(Symbol::intern(n)))
@@ -40,11 +42,11 @@ impl ExprGen {
             .collect();
         let bool_exprs = bool_names
             .iter()
-            .map(|name| ident_to_expr(*name, TyKind::Bool))
+            .map(|name| builder.var_ty(*name, TyKind::Bool))
             .collect();
         let eureal_exprs = eureal_names
             .iter()
-            .map(|name| ident_to_expr(*name, TyKind::EUReal))
+            .map(|name| builder.var_ty(*name, TyKind::EUReal))
             .collect();
         ExprGen {
             bool_names,
@@ -74,7 +76,7 @@ impl ExprGen {
             });
     }
 
-    fn mk_strategy(&self) -> impl Strategy<Value = (Expr, Expr)> {
+    fn mk_strategy(&self) -> impl Strategy<Value = (Expr, Expr)> + use<> {
         let bool_leafs = prop_oneof![
             3 => lit_strategy(prop::bool::ANY.prop_map(LitKind::Bool), TyKind::Bool),
             1 => prop::sample::select(self.bool_exprs.clone()),
@@ -140,7 +142,7 @@ impl ExprGen {
         })
     }
 
-    fn mk_eureal_strategy(&self) -> impl Strategy<Value = Expr> {
+    fn mk_eureal_strategy(&self) -> impl Strategy<Value = Expr> + use<> {
         self.mk_strategy().prop_map(|(_, eureal_expr)| eureal_expr)
     }
 }
@@ -148,7 +150,7 @@ impl ExprGen {
 fn lit_strategy(lit: impl Strategy<Value = LitKind>, ty: TyKind) -> impl Strategy<Value = Expr> {
     lit.prop_map(move |lit| {
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(Span::dummy_span(), lit)),
+            kind: ExprKind::Lit(lit),
             ty: Some(ty.clone()),
             span: Span::dummy_span(),
         })
@@ -187,22 +189,9 @@ fn ite_strategy(
     })
 }
 
-fn ident_to_expr(ident: Ident, ty: TyKind) -> Expr {
-    Shared::new(ExprData {
-        kind: ExprKind::Var(ident),
-        ty: Some(ty),
-        span: Span::dummy_span(),
-    })
-}
-
 fn prove_equiv(expr: Expr, optimized: Expr, tcx: &TyCtx) -> TestCaseResult {
     let builder = ExprBuilder::new(Span::dummy_span());
-    let eq_expr = builder.binary(
-        BinOpKind::Eq,
-        Some(TyKind::Bool),
-        expr.clone(),
-        optimized.clone(),
-    );
+    let eq_expr = builder.eq(expr.clone(), optimized.clone());
     let ctx = z3::Context::new(&z3::Config::new());
     let smt_ctx = SmtCtx::new(
         &ctx,
@@ -211,11 +200,9 @@ fn prove_equiv(expr: Expr, optimized: Expr, tcx: &TyCtx) -> TestCaseResult {
         DepConfig::All,
     );
     let mut translate = TranslateExprs::new(&smt_ctx);
-    let eq_expr_z3 = translate.t_bool(&eq_expr);
+    let eq_expr_z3 = translate.translate_bool(&eq_expr).forall_locals();
     let mut prover = Prover::new(&ctx, IncrementalMode::Native);
-    translate
-        .local_scope()
-        .add_assumptions_to_prover(&mut prover);
+    prover.add_assumptions(translate.assumptions());
     prover.add_provable(&eq_expr_z3);
     let x = match prover.check_proof() {
         ProveResult::Proof => Ok(()),

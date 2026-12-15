@@ -2,19 +2,19 @@ use std::ops::{Add, Div, Mul, Sub};
 
 use num::BigRational;
 use z3::{
-    ast::{Ast, Bool, Real},
     Context,
+    ast::{Ast, Bool, Real},
 };
 
 use super::{
+    SmtBranch, SmtEq,
     orders::{SmtOrdering, SmtPartialOrd},
     scope::{SmtFresh, SmtScope, SmtSkolem},
-    SmtBranch, SmtEq,
 };
 use crate::lit::{LitFactory, LitWrap};
 use crate::{
-    model::{InstrumentedModel, SmtEval, SmtEvalError},
     Factory, SmtFactory, SmtInvariant, UInt,
+    model::{InstrumentedModel, SmtEval, SmtEvalError},
 };
 
 /// Z3's [`Real`] type, but restricted to non-negative numbers.
@@ -28,6 +28,10 @@ impl<'ctx> UReal<'ctx> {
 
     pub fn from_uint(value: &UInt<'ctx>) -> Self {
         UReal(Real::from_int(value.as_int()))
+    }
+
+    pub fn power(&self, exponent: &Self) -> Self {
+        UReal(self.0.power(&exponent.0))
     }
 
     pub fn zero(factory: &Factory<'ctx, Self>) -> Self {

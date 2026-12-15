@@ -118,13 +118,7 @@ pub fn run_storm(
         }
     };
 
-    let caesar_timeout = limits_ref.time_left();
-    let storm_specific_timeout = options.storm_timeout();
-    let timeout = caesar_timeout
-        .and_then(|ct| storm_specific_timeout.map(|st| ct.min(st)))
-        .or(caesar_timeout)
-        .or(storm_specific_timeout);
-    if let Some(timeout) = timeout {
+    if let Some(timeout) = limits_ref.time_left_with_cap(options.storm_timeout()) {
         command.arg("--timeout").arg(timeout.as_secs().to_string());
     }
 
@@ -244,10 +238,10 @@ fn find_property_result(
         return StormValue::NotFound;
     };
     let mut value = value.to_string();
-    if options.storm_exact {
-        if let Ok(rational) = value.parse::<BigRational>() {
-            value = PrettyRational::from(rational).to_string();
-        }
+    if options.storm_exact
+        && let Ok(rational) = value.parse::<BigRational>()
+    {
+        value = PrettyRational::from(rational).to_string();
     }
     let operator = match (options.storm_exact, options.storm_state_limit) {
         (true, None) => "",
@@ -269,7 +263,7 @@ fn find_property_result(
 
 #[cfg(test)]
 mod test {
-    use super::{find_property_result, ModelCheckingOptions, StormValue};
+    use super::{ModelCheckingOptions, StormValue, find_property_result};
 
     #[test]
     fn property_result_formats() {

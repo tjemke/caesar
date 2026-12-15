@@ -97,6 +97,14 @@ export const references = {
     year: 2019,
     venue: "PhD thesis, RWTH Aachen University",
   },
+  klinkenberg2025: {
+    href: "https://doi.org/10.18154/RWTH-2025-07571",
+    title: "Analysis of Probabilistic Programs Using Generating Functions",
+    authors: "Lutz Klinkenberg",
+    label: "Klinkenberg",
+    year: 2025,
+    venue: "PhD thesis, RWTH Aachen University",
+  },
   batz2024: {
     href: "https://publications.rwth-aachen.de/record/1002329/",
     title: "Automated deductive verification of probabilistic programs",
@@ -134,6 +142,14 @@ export const references = {
     authors: "Annabelle McIver, Carroll Morgan, Benjamin Lucien Kaminski, and Joost-Pieter Katoen",
     label: "McIver et al.",
     year: 2018,
+    venue: "POPL",
+  },
+  probabilisticTermination2025: {
+    href: "https://doi.org/10.1145/3704899",
+    title: "Sound and Complete Proof Rules for Probabilistic Termination",
+    authors: "Rupak Majumdar and V. R. Sathiyanarayana",
+    label: "Majumdar and Sathiyanarayana",
+    year: 2025,
     venue: "POPL",
   },
   expectedRuntime2016: {
@@ -227,6 +243,14 @@ export const references = {
     authors: "Nikolaj Bjørner, Leonardo de Moura, Lev Nachmanson, and Christoph M. Wintersteiger",
     year: 2019,
     label: "Bjørner et al.",
+  },
+  swine2025: {
+    href: "https://arxiv.org/html/2402.01501v4#S4.SS2",
+    title: "Satisfiability Modulo Exponential Integer Arithmetic",
+    authors: "Florian Frohn and Jürgen Giesl",
+    label: "Frohn and Giesl",
+    year: 2025,
+    venue: "arXiv:2402.01501v4",
   },
   dataLinkProtocol1994: {
     href: "https://doi.org/10.1007/3-540-58085-9_75",

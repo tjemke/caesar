@@ -8,9 +8,9 @@
 //! both modules in the future.
 
 use crate::ast::{
-    util::{is_bot_lit, is_top_lit},
-    visit::{walk_expr, VisitorMut},
     BinOpKind, Expr, ExprBuilder, ExprKind, Span, SpanVariant, TyKind, UnOpKind,
+    util::{is_bot_lit, is_top_lit},
+    visit::{VisitorMut, walk_expr},
 };
 
 pub struct Boolify;
@@ -24,6 +24,7 @@ impl VisitorMut for Boolify {
         }
 
         let span = e.span;
+        let builder = ExprBuilder::new(span.variant(SpanVariant::Boolify));
 
         let res = match &mut e.kind {
             ExprKind::Binary(bin_op, lhs, rhs)
@@ -49,7 +50,6 @@ impl VisitorMut for Boolify {
                         let ty = lhs.ty.clone();
                         match &mut lhs.kind {
                             ExprKind::Unary(un_op, operand) if un_op.node == UnOpKind::Embed => {
-                                let builder = ExprBuilder::new(span.variant(SpanVariant::Boolify));
                                 Some(builder.ite(
                                     ty,
                                     operand.clone(),
@@ -68,7 +68,6 @@ impl VisitorMut for Boolify {
                         let ty = lhs.ty.clone();
                         match &mut lhs.kind {
                             ExprKind::Unary(un_op, operand) if un_op.node == UnOpKind::Embed => {
-                                let builder = ExprBuilder::new(span.variant(SpanVariant::Boolify));
                                 Some(builder.ite(
                                     ty,
                                     operand.clone(),
@@ -81,6 +80,17 @@ impl VisitorMut for Boolify {
                         }
                     }
                     _ => None,
+                }
+            }
+            // match !?(b) or ~?(b), both equivalent to ?(!b)
+            ExprKind::Unary(op, operand) if matches!(op.node, UnOpKind::Not | UnOpKind::Non) => {
+                self.visit_expr(operand)?;
+                match &operand.kind {
+                    ExprKind::Unary(embed, b) if embed.node == UnOpKind::Embed => {
+                        let not_b = builder.not(b.clone());
+                        Some(builder.embed(e.ty.clone().unwrap(), not_b))
+                    }
+                    _ => return Ok(()),
                 }
             }
             _ => None,
@@ -123,23 +133,13 @@ impl Boolify {
         match &mut lhs.kind {
             // match ?(b) <= rhs, equivalent to b -> (rhs = \top)
             ExprKind::Unary(un_op, operand) if un_op.node == UnOpKind::Embed => {
-                return Ok(builder.binary(
-                    BinOpKind::Impl,
-                    Some(TyKind::Bool),
-                    operand.clone(),
-                    self.visit_eq_top(span, rhs)?,
-                ));
+                return Ok(builder.implies(operand.clone(), self.visit_eq_top(span, rhs)?));
             }
             // match (?(a) <- b) <= rhs, equivalent to (a || (b <= rhs))
             ExprKind::Binary(bin_op, a, b) if bin_op.node == BinOpKind::CoImpl => {
                 match &mut a.kind {
                     ExprKind::Unary(un_op, a) if un_op.node == UnOpKind::Embed => {
-                        return Ok(builder.binary(
-                            BinOpKind::Or,
-                            Some(TyKind::Bool),
-                            a.clone(),
-                            self.visit_leq(lhs_span, b, rhs)?,
-                        ));
+                        return Ok(builder.or(a.clone(), self.visit_leq(lhs_span, b, rhs)?));
                     }
                     _ => {}
                 }
@@ -152,22 +152,12 @@ impl Boolify {
             // match lhs <= ?(b), equivalent to !b -> (rhs = \bot), or just b ||
             // (rhs = bot)
             ExprKind::Unary(un_op, operand) if un_op.node == UnOpKind::Embed => {
-                return Ok(builder.binary(
-                    BinOpKind::Or,
-                    Some(TyKind::Bool),
-                    operand.clone(),
-                    self.visit_eq_bot(span, lhs)?,
-                ));
+                return Ok(builder.or(operand.clone(), self.visit_eq_bot(span, lhs)?));
             }
             // match lhs <= (?(a) -> b), equivalent to (a -> (lhs <= b))
             ExprKind::Binary(bin_op, a, b) if bin_op.node == BinOpKind::Impl => match &mut a.kind {
                 ExprKind::Unary(un_op, a) if un_op.node == UnOpKind::Embed => {
-                    return Ok(builder.binary(
-                        BinOpKind::Impl,
-                        Some(TyKind::Bool),
-                        a.clone(),
-                        self.visit_leq(rhs_span, lhs, b)?,
-                    ));
+                    return Ok(builder.implies(a.clone(), self.visit_leq(rhs_span, lhs, b)?));
                 }
                 _ => {}
             },
@@ -177,7 +167,7 @@ impl Boolify {
         // no match
         self.visit_expr(lhs)?;
         self.visit_expr(rhs)?;
-        Ok(builder.binary(BinOpKind::Le, Some(TyKind::Bool), lhs.clone(), rhs.clone()))
+        Ok(builder.le(lhs.clone(), rhs.clone()))
     }
 
     fn visit_eq_top(&mut self, span: Span, e: &mut Expr) -> Result<Expr, ()> {
@@ -204,18 +194,17 @@ impl Boolify {
                         let builder = ExprBuilder::new(inner_span.variant(SpanVariant::Boolify));
                         let lhs = self.visit_eq_top(inner_span, lhs)?;
                         let rhs = self.visit_eq_top(inner_span, rhs)?;
-                        let operand = if bin_op.node == BinOpKind::Inf {
-                            BinOpKind::And
+                        return Ok(if bin_op.node == BinOpKind::Inf {
+                            builder.and(lhs, rhs)
                         } else {
-                            BinOpKind::Or
-                        };
-                        return Ok(builder.binary(operand, lhs.ty.clone(), lhs, rhs));
+                            builder.or(lhs, rhs)
+                        });
                     }
                     _ => {}
                 }
             }
             // match \not g
-            ExprKind::Unary(un_op, ref mut operand) => {
+            ExprKind::Unary(un_op, operand) => {
                 match un_op.node {
                     UnOpKind::Not => {
                         return self.visit_eq_bot(inner_span, operand);
@@ -235,12 +224,7 @@ impl Boolify {
         self.visit_expr(e)?;
 
         let builder = ExprBuilder::new(span);
-        Ok(builder.binary(
-            BinOpKind::Eq,
-            Some(TyKind::Bool),
-            builder.top_lit(e.ty.as_ref().unwrap()),
-            e.clone(),
-        ))
+        Ok(builder.eq(builder.top_lit(e.ty.as_ref().unwrap()), e.clone()))
     }
 
     fn visit_eq_bot(&mut self, span: Span, e: &mut Expr) -> Result<Expr, ()> {
@@ -267,17 +251,16 @@ impl Boolify {
                         let builder = ExprBuilder::new(inner_span.variant(SpanVariant::Boolify));
                         let lhs = self.visit_eq_bot(inner_span, lhs)?;
                         let rhs = self.visit_eq_bot(inner_span, rhs)?;
-                        let operand = if bin_op.node == BinOpKind::Inf {
-                            BinOpKind::Or
+                        return Ok(if bin_op.node == BinOpKind::Inf {
+                            builder.or(lhs, rhs)
                         } else {
-                            BinOpKind::And
-                        };
-                        return Ok(builder.binary(operand, lhs.ty.clone(), lhs, rhs));
+                            builder.and(lhs, rhs)
+                        });
                     }
                     _ => {}
                 }
             }
-            ExprKind::Unary(un_op, ref mut operand) => {
+            ExprKind::Unary(un_op, operand) => {
                 match un_op.node {
                     // match \sim g, equivalent to g = \top
                     UnOpKind::Non => {
@@ -287,11 +270,7 @@ impl Boolify {
                     UnOpKind::Embed => {
                         self.visit_expr(operand)?;
                         let builder = ExprBuilder::new(inner_span.variant(SpanVariant::Boolify));
-                        return Ok(builder.unary(
-                            UnOpKind::Not,
-                            Some(TyKind::Bool),
-                            operand.clone(),
-                        ));
+                        return Ok(builder.not(operand.clone()));
                     }
                     _ => {}
                 }
@@ -303,12 +282,7 @@ impl Boolify {
         self.visit_expr(e)?;
 
         let builder = ExprBuilder::new(span);
-        Ok(builder.binary(
-            BinOpKind::Eq,
-            Some(TyKind::Bool),
-            builder.bot_lit(e.ty.as_ref().unwrap()),
-            e.clone(),
-        ))
+        Ok(builder.eq(builder.bot_lit(e.ty.as_ref().unwrap()), e.clone()))
     }
 }
 

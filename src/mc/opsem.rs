@@ -5,9 +5,9 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use jani::{
+    Identifier,
     exprs::Expression,
     models::{Assignment, Automaton, Destination, Edge, Location, ModelType, VariableDeclaration},
-    Identifier,
 };
 
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
     mc::extract_embed,
 };
 
-use super::{specs::SpecAutomaton, translate_ident, ExprTranslator, JaniConversionError};
+use super::{ExprTranslator, JaniConversionError, specs::SpecAutomaton, translate_ident};
 
 /// Intermediate structure to build the JANI automaton for pGCL semantics with
 /// expected rewards.
@@ -235,40 +235,40 @@ fn translate_assign(
 ) -> Result<Identifier, JaniConversionError> {
     let start = automaton.next_stmt_location();
 
-    if let ExprKind::Call(ident, args) = &rhs.kind {
-        if let Some(decl) = automaton.distributions.get(ident) {
-            let builder = ExprBuilder::new(rhs.span);
-            let dist = (decl.apply)(args, builder);
+    if let ExprKind::Call(ident, args) = &rhs.kind
+        && let Some(decl) = automaton.distributions.get(ident)
+    {
+        let builder = ExprBuilder::new(rhs.span);
+        let dist = (decl.apply)(args, builder);
 
-            let destinations = dist
-                .0
-                .iter()
-                .map(|(prob, value)| {
-                    let prob = automaton.expr_translator.translate(prob)?;
-                    let value = automaton.expr_translator.translate(value)?;
-                    Ok(Destination {
-                        location: next.clone(),
-                        probability: Some(prob.into()),
-                        assignments: vec![Assignment {
-                            reference: lhs.clone(),
-                            value,
-                            index: None,
-                            comment: None,
-                        }],
+        let destinations = dist
+            .0
+            .iter()
+            .map(|(prob, value)| {
+                let prob = automaton.expr_translator.translate(prob)?;
+                let value = automaton.expr_translator.translate(value)?;
+                Ok(Destination {
+                    location: next.clone(),
+                    probability: Some(prob.into()),
+                    assignments: vec![Assignment {
+                        reference: lhs.clone(),
+                        value,
+                        index: None,
                         comment: None,
-                    })
+                    }],
+                    comment: None,
                 })
-                .collect::<Result<Vec<Destination>, _>>()?;
-            automaton.edges.push(Edge {
-                location: start.clone(),
-                action: None,
-                rate: None,
-                guard: None,
-                destinations,
-                comment: None,
-            });
-            return Ok(start);
-        }
+            })
+            .collect::<Result<Vec<Destination>, _>>()?;
+        automaton.edges.push(Edge {
+            location: start.clone(),
+            action: None,
+            rate: None,
+            guard: None,
+            destinations,
+            comment: None,
+        });
+        return Ok(start);
     }
 
     let edge = Edge {

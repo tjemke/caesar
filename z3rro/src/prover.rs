@@ -2,7 +2,7 @@
 
 use std::{fmt::Display, time::Duration};
 
-use z3::{ast::Bool, Context, SatResult};
+use z3::{Context, SatResult, ast::Bool};
 
 use crate::{
     model::InstrumentedModel,
@@ -39,18 +39,32 @@ pub struct Prover<'ctx> {
 
 impl<'ctx> Prover<'ctx> {
     pub fn new(ctx: &'ctx Context, mode: IncrementalMode) -> Self {
+        Self::from_session(SolverSession::new(ctx, mode))
+    }
+
+    /// Add proof obligations to an existing solver session.
+    pub fn from_session(session: SolverSession<'ctx>) -> Self {
         Self {
-            session: SolverSession::new(ctx, mode),
+            session,
             min_level_with_provables: None,
         }
     }
 
-    pub fn set_timeout(&mut self, timeout: Duration) {
+    /// See [`SolverSession::set_timeout`].
+    pub fn set_timeout(&mut self, timeout: Option<Duration>) {
         self.session.set_timeout(timeout);
     }
 
     pub fn add_assumption(&mut self, value: &Bool<'ctx>) {
         self.session.assert(value);
+    }
+
+    /// Add each formula as an assumption in the current proof scope.
+    pub fn add_assumptions<'a>(&mut self, assumptions: impl IntoIterator<Item = &'a Bool<'ctx>>)
+    where
+        'ctx: 'a,
+    {
+        self.session.assert_all(assumptions);
     }
 
     /// Add the negation of a proof obligation to the counterexample query.
@@ -115,7 +129,7 @@ impl<'ctx> Prover<'ctx> {
 
 #[cfg(test)]
 mod test {
-    use z3::{ast::Bool, Config, Context, SatResult};
+    use z3::{Config, Context, SatResult, ast::Bool};
 
     use super::{ProveResult, Prover};
     use crate::solver::IncrementalMode;

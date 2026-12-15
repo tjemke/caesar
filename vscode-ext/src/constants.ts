@@ -7,6 +7,7 @@ export const enum LanguageClientConstants {
 
 export const enum ConfigurationConstants {
     installationOptions = "installationOptions",
+    minimumProgressTime = "minimumProgressTime",
     showGutterIcons = "showGutterIcons",
     showStatusBar = "showStatusBar",
     showGutterAnimation = "showGutterAnimations",
@@ -17,6 +18,7 @@ export const enum ConfigurationConstants {
     installerBinaryOption = "installerBinary",
     userBinaryOption = "userBinary",
     sourceCodeOption = "source-code",
+    wasmOption = "wasm",
     args = "args",
     automaticVerification = "automaticVerification",
     sliceVerify = "sliceVerify",

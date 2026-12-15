@@ -11,7 +11,7 @@ use std::{
 
 use crate::ast::FuncDecl;
 use crate::{
-    ast::{DeclKind, DeclRef, DomainDecl, Ident, LitKind, Span, Symbol, TyKind, VarKind},
+    ast::{DeclKind, DeclRef, DomainDecl, Ident, LitKind, Span, Symbol, TyKind, VarDecl, VarKind},
     intrinsic::distributions::DistributionProc,
 };
 
@@ -56,17 +56,24 @@ impl TyCtx {
         assert!(prev.is_none(), "{ident} already has a previous declaration");
     }
 
+    /// Declare a name and make it visible to every new resolver.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the identifier already has a declaration.
+    pub fn declare_global(&mut self, decl: DeclKind) {
+        let ident = decl.name();
+        self.declare(decl);
+        tracing::trace!(ident=?ident, "add global");
+        self.globals.insert(ident);
+    }
+
     /// Removes an existing declaration.
     ///
     /// Panics if there was no existing declaration.
     pub fn undeclare(&mut self, ident: Ident) -> Rc<DeclKind> {
         self.globals.remove(&ident);
         self.declarations.get_mut().shift_remove(&ident).unwrap()
-    }
-
-    pub fn add_global(&mut self, ident: Ident) {
-        tracing::trace!(ident=?ident, "add global");
-        self.globals.insert(ident);
     }
 
     /// Generate a fresh [`Ident`] based on the given [`Ident`].
@@ -85,6 +92,20 @@ impl TyCtx {
                 return new_ident;
             }
         }
+    }
+
+    /// Declare a fresh variable and return its identifier.
+    pub fn declare_fresh_var(&self, prefix: &str, span: Span, ty: TyKind, kind: VarKind) -> Ident {
+        let base = Ident::with_dummy_span(Symbol::intern(prefix));
+        let name = self.fresh_ident(base, span);
+        self.declare(DeclKind::VarDecl(DeclRef::new(VarDecl {
+            name,
+            ty,
+            kind,
+            span,
+            created_from: None,
+        })));
+        name
     }
 
     /// Generate a fresh variable declaration from an existing variable declaration with the given `var_kind`.
@@ -155,6 +176,18 @@ impl TyCtx {
         &self.spec_ty
     }
 
+    /// Return the type of a declared variable.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `ident` is undeclared or names a declaration other than a variable.
+    pub fn var_ty(&self, ident: Ident) -> TyKind {
+        match self.get(ident).as_deref() {
+            Some(DeclKind::VarDecl(var)) => var.borrow().ty.clone(),
+            _ => panic!("{ident} is not a declared variable"),
+        }
+    }
+
     pub fn lit_ty(&self, lit: &LitKind) -> TyKind {
         match lit {
             LitKind::Str(_) => TyKind::String,
@@ -167,11 +200,10 @@ impl TyCtx {
 
     pub fn get_distributions(&self) -> IndexMap<Ident, Rc<DistributionProc>> {
         IndexMap::from_iter(self.declarations.borrow().iter().flat_map(|(ident, decl)| {
-            if let DeclKind::ProcIntrin(intrin) = decl.deref() {
-                if let Ok(distribution) = intrin.clone().as_any_rc().downcast::<DistributionProc>()
-                {
-                    return Some((*ident, distribution));
-                }
+            if let DeclKind::ProcIntrin(intrin) = decl.deref()
+                && let Ok(distribution) = intrin.clone().as_any_rc().downcast::<DistributionProc>()
+            {
+                return Some((*ident, distribution));
             };
             None
         }))

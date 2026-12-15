@@ -7,161 +7,138 @@ use num::{BigInt, BigRational, Zero};
 
 use crate::{
     ast::{
-        util::{is_bot_lit, is_top_lit, remove_casts},
-        DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprData, ExprKind, FileId,
-        Ident, Label, LitKind, Param, ProcDecl, Shared, Span, SpanVariant, Spanned, Stmt, StmtKind,
-        Symbol, TyKind, VarDecl, VarKind,
+        Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, FileId,
+        Ident, Label, LitKind, Param, ProcDecl, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol,
+        TyKind, VarDecl, VarKind,
+        util::{VariableCollector, is_bot_lit, is_top_lit, remove_casts},
+        visit::{VisitorMut, walk_stmt},
     },
+    front::tycheck::TycheckError,
     opt::constfold::is_one_lit,
+    slicing::{wrap_with_error_message, wrap_with_success_message},
     tyctx::TyCtx,
 };
 
-use super::{calculus::FixpointKind, EncodingEnvironment, ProcInfo};
+use super::{
+    GeneratedEncoding, ProcInfo,
+    calculus::{CalculusType, FixpointKind},
+};
 
-/// Infer fixed-point semantics from an explicit terminator, falling back to the procedure direction.
-pub fn default_fixpoint_kind_from_terminator(
-    direction: Direction,
-    terminator: Option<&Expr>,
-) -> FixpointKind {
-    if let Some(terminator) = terminator {
-        if is_bot_lit(terminator) {
-            return FixpointKind::Least;
-        }
-        if is_one_lit(terminator) {
-            return FixpointKind::Greatest { one_bounded: true };
-        }
-        if is_top_lit(terminator) {
-            return FixpointKind::Greatest { one_bounded: false };
-        }
-    }
-
-    match direction {
-        Direction::Down => FixpointKind::Least,
-        Direction::Up => FixpointKind::Greatest { one_bounded: false },
-    }
-}
-
-/// Use the explicit terminator when present, or the terminator of the inferred fixed-point semantics.
-pub fn select_terminator(
+/// The starting expectation shared by finite unrolling and ω-invariants.
+/// A custom starting value needs an independent justification of its bound.
+pub struct Terminator {
+    pub value: Expr,
     semantics: FixpointKind,
-    terminator: Option<&Expr>,
-    builder: ExprBuilder,
-) -> Expr {
-    terminator
-        .cloned()
-        .unwrap_or_else(|| semantics.terminator(builder))
+    matches_default: bool,
 }
 
-/// Diagnose explicit terminators that do not match the inferred fixed-point semantics.
-pub fn terminator_mismatch_diagnostic(
-    annotation: Ident,
-    semantics: FixpointKind,
-    terminator: Option<&Expr>,
-    builder: ExprBuilder,
-) -> Option<Diagnostic> {
-    let terminator = terminator?;
-    let expected_terminator = semantics.terminator(builder);
-    let matches = (is_bot_lit(&expected_terminator) && is_bot_lit(terminator))
-        || (is_one_lit(&expected_terminator) && is_one_lit(terminator))
-        || (is_top_lit(&expected_terminator) && is_top_lit(terminator));
-    if matches {
-        return None;
+impl Terminator {
+    pub fn resolve(
+        calculus: Option<CalculusType>,
+        proc_direction: Direction,
+        explicit: Option<&Expr>,
+        span: Span,
+    ) -> Self {
+        // without a calculus, a recognized literal selects the semantics
+        let literal = explicit.and_then(|e| {
+            if is_bot_lit(e) {
+                Some(FixpointKind::Least)
+            } else if is_one_lit(e) {
+                Some(FixpointKind::Greatest { one_bounded: true })
+            } else if is_top_lit(e) {
+                Some(FixpointKind::Greatest { one_bounded: false })
+            } else {
+                None
+            }
+        });
+        let semantics = calculus
+            .map(CalculusType::fixpoint_kind)
+            .or(literal)
+            .unwrap_or_else(|| {
+                proc_direction.map(
+                    FixpointKind::Least,
+                    FixpointKind::Greatest { one_bounded: false },
+                )
+            });
+        Self {
+            value: explicit
+                .cloned()
+                .unwrap_or_else(|| semantics.terminator(ExprBuilder::new(span))),
+            semantics,
+            matches_default: explicit.is_none() || literal == Some(semantics),
+        }
     }
 
-    let expected_terminator = remove_casts(&expected_terminator);
+    pub fn direction(&self) -> Direction {
+        self.semantics.unfolding_direction()
+    }
 
-    Some(
-        Diagnostic::new(ReportKind::Warning, terminator.span)
-            .with_code(lsp_types::NumberOrString::String(
-                "terminator-mismatch".to_owned(),
-            ))
-            .with_message(format!(
-                "Terminator for `@{annotation}` does not match the inferred fixed-point semantics"
-            ))
-            .with_label(
-                Label::new(terminator.span)
-                    .with_message(format!("Expected `{expected_terminator}`")),
-            )
-            .with_note(format!("Inferred fixed-point kind: {semantics}.")),
-    )
+    pub fn finish(self, annotation: Ident, block: Block) -> GeneratedEncoding {
+        let mut encoding = GeneratedEncoding::inline(block, self.direction());
+        if !self.matches_default {
+            let span = self.value.span;
+            let expected = remove_casts(&self.semantics.terminator(ExprBuilder::new(span)));
+            let bound = self.direction().map("a lower", "an upper");
+            encoding.diagnostics.push(
+                Diagnostic::new(ReportKind::Warning, span)
+                    .with_code(lsp_types::NumberOrString::String("terminator-mismatch".to_owned()))
+                    .with_message(format!(
+                        "Terminator for `@{annotation}` differs from the default"
+                    ))
+                    .with_label(Label::new(span).with_message(format!("Omit this argument to use `{expected}`")))
+                    .with_note(format!(
+                        "Caesar uses this expression without checking whether it is {bound} bound on the {} fixed point.",
+                        self.semantics
+                    )),
+            );
+        }
+        encoding
+    }
 }
 
-/// Encode the extend step in k-induction and bmc recursively for k times
-/// # Arguments
-/// * `span` - The span of the new generated statement
-/// * `inner_stmt` - A While statement to be encoded
-/// * `k` - How many times the loop will be extended
-/// * `invariant` - The invariant which will be used in assert statements
-/// * `direction` - The direction of the statements in the extend
-/// * `next_iter` - Parameter necessary for the recursion
-pub fn encode_extend(
-    enc_env: &EncodingEnvironment,
-    inner_stmt: &Stmt,
-    k: u128,
-    invariant: &Expr,
-    direction: Direction,
-    next_iter: Vec<Stmt>,
-) -> Vec<Stmt> {
-    if k == 0 {
-        return next_iter;
+/// A loop whose guard and body have been checked by the front end.
+#[derive(Clone, Copy)]
+pub struct WhileLoop<'a> {
+    pub guard: &'a Expr,
+    pub body: &'a Block,
+}
+
+impl WhileLoop<'_> {
+    pub fn variables(self) -> VariableCollector {
+        let mut variables = VariableCollector::from_expr(self.guard);
+        variables.add_stmts(&self.body.node);
+        variables
     }
-    let next_iter = encode_extend(enc_env, inner_stmt, k - 1, invariant, direction, next_iter);
-    vec![
+
+    /// Execute the body and its continuation if the guard holds.
+    pub fn iteration(self, span: Span, continuation: Vec<Stmt>) -> Stmt {
+        let mut body = self.body.clone();
+        body.node.extend(continuation);
         Spanned::new(
-            enc_env.call_span,
-            StmtKind::Assert(direction, invariant.clone()),
-        ),
-        encode_iter(enc_env, inner_stmt, next_iter).unwrap(),
-    ]
-}
-
-/// Encode the extend step in bmc recursively for k times:
-///
-/// # Arguments
-/// * `inner_stmt` - A While statement to be encoded
-/// * `k` - How many times the loop will be extended
-/// * `next_iter` - Parameter necessary for the recursion
-pub fn encode_unroll(
-    enc_env: &EncodingEnvironment,
-    inner_stmt: &Stmt,
-    k: u128,
-    next_iter: Vec<Stmt>,
-) -> Vec<Stmt> {
-    if k == 0 {
-        return next_iter;
+            span,
+            StmtKind::If(self.guard.clone(), body, Spanned::new(span, vec![])),
+        )
     }
-    let next_iter = encode_unroll(enc_env, inner_stmt, k - 1, next_iter);
-    vec![encode_iter(enc_env, inner_stmt, next_iter).unwrap()]
+
+    pub fn unroll(self, span: Span, k: usize, mut continuation: Vec<Stmt>) -> Vec<Stmt> {
+        for _ in 0..k {
+            continuation = vec![self.iteration(span, continuation)];
+        }
+        continuation
+    }
 }
 
-/// Encode one iteration of a while loop with an if then else statement
-pub fn encode_iter(
-    enc_env: &EncodingEnvironment,
-    stmt: &Stmt,
-    next_iter: Vec<Stmt>,
-) -> Option<Stmt> {
-    if let StmtKind::While(expr, body) = &stmt.node {
-        let mut next_body = body.clone();
-        next_body.node.extend(next_iter);
-        let empty_block = Spanned::new(enc_env.stmt_span, vec![]);
-        return Some(Spanned::new(
-            enc_env.stmt_span,
-            StmtKind::If(expr.clone(), next_body, empty_block),
-        ));
-    };
-    None
-}
-
-/// Encode a loop specification with the same invariant before and after the loop.
+/// Assert the loop-entry bound, havoc the given variables, and assume the invariant at the loop head.
 /// Callers choose the modified variables and add any rule-specific diagnostic annotations.
 pub fn encode_loop_spec(
     span: Span,
-    invariant: &Expr,
+    entry_bound: &Expr,
     variables: Vec<Ident>,
+    invariant: &Expr,
     direction: Direction,
 ) -> [Stmt; 4] {
     [
-        Spanned::new(span, StmtKind::Assert(direction, invariant.clone())),
+        Spanned::new(span, StmtKind::Assert(direction, entry_bound.clone())),
         Spanned::new(span, StmtKind::Havoc(direction, variables)),
         Spanned::new(span, StmtKind::Validate(direction)),
         Spanned::new(span, StmtKind::Assume(direction, invariant.clone())),
@@ -182,14 +159,26 @@ pub fn hey_const(span: Span, expr: &Expr, direction: Direction, tcx: &TyCtx) -> 
     ]
 }
 
+/// Finish one loop iteration with its body postexpectation and slicing messages.
+pub fn encode_iteration_post(
+    span: Span,
+    post: &Expr,
+    direction: Direction,
+    tcx: &TyCtx,
+    error_message: &str,
+) -> Vec<Stmt> {
+    let [assert, assume] = hey_const(span, post, direction, tcx);
+    vec![
+        wrap_with_error_message(assert, error_message),
+        wrap_with_success_message(assume, "while could be an if statement"),
+    ]
+}
+
 /// Get the init versions of the given idents and declare them
 pub fn get_init_idents(tcx: &TyCtx, span: Span, idents: &[Ident]) -> Vec<Ident> {
     let mut new_idents = vec![];
     for ident in idents.iter() {
-        let ty = match tcx.get(*ident).unwrap().as_ref() {
-            DeclKind::VarDecl(var_ref) => var_ref.borrow().ty.clone(),
-            _ => panic!(),
-        };
+        let ty = tcx.var_ty(*ident);
 
         let new_name = format!("init_{}", ident.name.to_owned());
         let new_ident = Ident {
@@ -202,7 +191,7 @@ pub fn get_init_idents(tcx: &TyCtx, span: Span, idents: &[Ident]) -> Vec<Ident> 
         if tcx.get(new_ident).is_none() {
             let var_decl = VarDecl {
                 name: new_ident,
-                ty: ty.clone(),
+                ty,
                 kind: VarKind::Input,
                 span,
                 created_from: Some(*ident),
@@ -223,9 +212,10 @@ pub fn encode_initial_state(
     variables: &[Ident],
 ) -> (Vec<Ident>, Vec<Stmt>) {
     let inputs = get_init_idents(tcx, span, variables);
+    let builder = ExprBuilder::new(span);
     let values = inputs
         .iter()
-        .map(|ident| ident_to_expr(tcx, span, *ident))
+        .map(|ident| builder.var(*ident, tcx))
         .collect();
     let assignments = multiple_assign(span, variables.to_vec(), values);
     (inputs, assignments)
@@ -242,19 +232,6 @@ pub fn multiple_assign(span: Span, lhses: Vec<Ident>, rhses: Vec<Expr>) -> Vec<S
     buf
 }
 
-/// Construct a variable [`Expr`] from the given [`Ident`]
-pub fn ident_to_expr(tcx: &TyCtx, span: Span, ident: Ident) -> Expr {
-    let ty = match tcx.get(ident).unwrap().as_ref() {
-        DeclKind::VarDecl(var_ref) => var_ref.borrow().ty.clone(),
-        _ => panic!(),
-    };
-    Shared::new(ExprData {
-        kind: ExprKind::Var(ident),
-        ty: Some(ty),
-        span,
-    })
-}
-
 /// Construct an expression from the given expression
 /// in which all variables given in the variables input are replaced by init versions of the corresponding variable
 pub fn to_init_expr(tcx: &TyCtx, span: Span, expr: &Expr, variables: &[Ident]) -> Expr {
@@ -263,7 +240,7 @@ pub fn to_init_expr(tcx: &TyCtx, span: Span, expr: &Expr, variables: &[Ident]) -
     // Construct "init_{}" versions of variables in the invariant parameters and transform them into expressions
     let init_expressions: Vec<Expr> = get_init_idents(tcx, span, variables)
         .iter()
-        .map(|ident| ident_to_expr(tcx, span, *ident))
+        .map(|ident| builder.var(*ident, tcx))
         .collect();
 
     // To substitute the variables with init versions, create a mapping by zipping the two vectors
@@ -286,7 +263,7 @@ pub fn generate_proc(
     // construct the name of the new procedure by appending the proc name to the base proc name
     let ident = Ident::with_dummy_file_span(
         Symbol::intern(format!("{}_{}", base_proc_ident.name, proc_info.name).as_str()),
-        span.file,
+        span.file(),
     );
     // get a fresh ident to avoid name conflicts
     let name = tcx.fresh_ident(ident, ident.span.variant(SpanVariant::Encoding));
@@ -308,65 +285,9 @@ pub fn generate_proc(
     decl
 }
 
-pub fn one_arg(args: &[Expr]) -> [&Expr; 1] {
-    if let [a] = args {
-        [a]
-    } else {
-        unreachable!()
-    }
-}
-
-pub fn two_args(args: &[Expr]) -> [&Expr; 2] {
-    if let [a, b] = args {
-        [a, b]
-    } else {
-        unreachable!()
-    }
-}
-
-pub fn three_args(args: &[Expr]) -> [&Expr; 3] {
-    if let [a, b, c] = args {
-        [a, b, c]
-    } else {
-        unreachable!()
-    }
-}
-
-pub fn four_args(args: &[Expr]) -> [&Expr; 4] {
-    if let [a, b, c, d] = args {
-        [a, b, c, d]
-    } else {
-        unreachable!()
-    }
-}
-
-pub fn mut_four_args(args: &mut [Expr]) -> [&mut Expr; 4] {
-    if let [a, b, c, d] = args {
-        [a, b, c, d]
-    } else {
-        unreachable!()
-    }
-}
-
-pub fn five_args(args: &[Expr]) -> [&Expr; 5] {
-    if let [a, b, c, d, e] = args {
-        [a, b, c, d, e]
-    } else {
-        unreachable!()
-    }
-}
-
-pub fn mut_five_args(args: &mut [Expr]) -> [&mut Expr; 5] {
-    if let [ref mut a, ref mut b, ref mut c, ref mut d, ref mut e] = args {
-        [a, b, c, d, e]
-    } else {
-        unreachable!()
-    }
-}
-
 pub fn lit_rational(expr: &Expr) -> BigRational {
     match &expr.kind {
-        ExprKind::Lit(lit) => match &lit.node {
+        ExprKind::Lit(lit) => match lit {
             LitKind::Frac(value) => {
                 return value.clone();
             }
@@ -381,13 +302,15 @@ pub fn lit_rational(expr: &Expr) -> BigRational {
     unreachable!()
 }
 
-pub fn lit_u128(expr: &Expr) -> u128 {
-    if let ExprKind::Lit(lit) = &expr.kind {
-        if let LitKind::UInt(value) = &lit.node {
-            return TryInto::<u128>::try_into(value).unwrap();
-        }
+/// The depth is a HeyVL `UInt` literal but counts copies of the loop body in memory.
+pub fn loop_depth(expr: &Expr) -> Result<usize, TycheckError> {
+    let ExprKind::Lit(LitKind::UInt(value)) = &expr.kind else {
+        unreachable!("expected a UInt literal after checking annotation arguments")
     };
-    unreachable!()
+    usize::try_from(value).map_err(|_| TycheckError::InvalidArgument {
+        span: expr.span,
+        message: "Loop depth k is too large for this platform.",
+    })
 }
 
 /// Construct a [`Param`] for intrinsic annotations
@@ -418,4 +341,23 @@ pub fn params_from_idents(idents: Vec<Ident>, tcx: &TyCtx) -> Vec<Param> {
         }
     }
     buf
+}
+
+/// Switch demonic choices to angelic choices for `awp`.
+pub(super) struct AwpEncoder;
+
+impl VisitorMut for AwpEncoder {
+    type Err = ();
+
+    fn visit_stmt(&mut self, stmt: &mut Stmt) -> Result<(), Self::Err> {
+        walk_stmt(self, stmt)?;
+        match &mut stmt.node {
+            StmtKind::Demonic(lhs, rhs) => {
+                stmt.node = StmtKind::Angelic(lhs.clone(), rhs.clone());
+            }
+            StmtKind::Havoc(direction @ Direction::Down, _) => *direction = Direction::Up,
+            _ => {}
+        }
+        Ok(())
+    }
 }

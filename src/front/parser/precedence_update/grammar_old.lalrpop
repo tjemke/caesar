@@ -1,5 +1,6 @@
 use crate::ast::*;
 use crate::front::parser::parser_util::*;
+use crate::util::{Shared, ThinSlice};
 use std::str::FromStr;
 use std::cell::RefCell;
 use num::bigint::BigUint;
@@ -7,6 +8,15 @@ use num::bigint::BigUint;
 grammar(
     file: FileId,
 );
+
+match {
+    // ASCII, Greek math letters without omicron or Latin-shaped capitals, and Fraktur A-Z and a-z.
+    r"(?:[_a-zA-ZΓΔΘΛΞΠΣΦΨΩα-ξπ-ω𝔄𝔅ℭ𝔇-𝔊ℌℑ𝔍-𝔔ℜ𝔖-𝔜ℨ𝔞-𝔷][0-9']*)+" => identifier,
+    r#""[^"]*""# => string,
+    r"[0-9]+" => integer,
+    r"[0-9]+\.[0-9]+" => decimal,
+    _
+}
 
 Comma<T>: Vec<T> = {
     <mut v:(<T> ",")*> <e:T?> => match e {
@@ -34,7 +44,7 @@ Span<Rule>: Span = {
 }
 
 Symbol: Symbol = {
-    r"[_a-zA-Z][_a-zA-Z0-9']*" => Symbol::intern(<>),
+    identifier => Symbol::intern(<>),
 }
 
 Ident: Ident = {
@@ -47,7 +57,7 @@ Ident: Ident = {
 // Types
 
 Ty: TyKind = {
-    <ident: Ident> => TyKind::Unresolved(ident),
+    <ident: Ident> => TyKind::Unresolved(Box::new(ident)),
     "[]" <ty: Ty> => TyKind::List(Box::new(ty)),
 }
 
@@ -68,21 +78,16 @@ ExprKindStart = ExprKindQuant;
 pub Expr = ExprTier<ExprKindStart>;
 
 ExprKindQuant: ExprKind = {
-    <quant: QuantOp> <vars: CommaPlus<QuantVar>> <anns: QuantAnn*> "." <expr: ExprTier<ExprKindQuant>> => {
-        let mut all_anns = QuantAnn::default();
-        for ann in anns {
-            all_anns.add(ann);
-        }
-        ExprKind::Quant(quant, vars, all_anns, expr)
-    },
+    <quant: QuantOp> <vars: CommaPlus<QuantVar>> <ann: QuantAnn> "." <expr: ExprTier<ExprKindQuant>>
+        => ExprKind::Quant(quant, vars, ann, expr),
     ExprKindOr
 }
 
 QuantOp: QuantOp = {
     <span: Span<"inf">> => Spanned::new(span, QuantOpKind::Inf),
     <span: Span<"sup">> => Spanned::new(span, QuantOpKind::Sup),
-    <span: Span<"exists">> => Spanned::new(span, QuantOpKind::Exists),
-    <span: Span<"forall">> => Spanned::new(span, QuantOpKind::Forall),
+    <span: Span<SymExists>> => Spanned::new(span, QuantOpKind::Exists),
+    <span: Span<SymForall>> => Spanned::new(span, QuantOpKind::Forall),
 }
 
 QuantVar: QuantVar = {
@@ -91,33 +96,41 @@ QuantVar: QuantVar = {
 }
 
 QuantAnn: QuantAnn = {
-    <l: @L> "@trigger" "(" <exprs: Comma<Expr>> ")" <r: @R> => {
-        let mut ann = QuantAnn::default();
-        ann.triggers.push(Trigger::new(span(file, l, r), exprs));
-        ann
-    }
+    <triggers: Trigger*> => QuantAnn { triggers: ThinSlice::new(triggers.into_iter()), ..Default::default() },
+}
+
+Trigger: Trigger = {
+    <l: @L> "@trigger" "(" <exprs: Comma<Expr>> ")" <r: @R> => Trigger::new(span(file, l, r), exprs),
 }
 
 ExprKindOr: ExprKind = {
-    <l: ExprTier<ExprKindOr>> <span: Span<"||">> <r: ExprTier<ExprKindAnd>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Or), l, r),
+    <l: ExprTier<ExprKindOr>> <span: Span<SymOr>> <r: ExprTier<ExprKindAnd>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Or), l, r),
     ExprKindAnd,
 }
 
 ExprKindAnd: ExprKind = {
-    <l: ExprTier<ExprKindCompare>> <span: Span<"&&">> <r: ExprTier<ExprKindAnd>> => ExprKind::Binary(Spanned::new(span, BinOpKind::And), l, r),
+    <l: ExprTier<ExprKindCompare>> <span: Span<SymAnd>> <r: ExprTier<ExprKindAnd>> => ExprKind::Binary(Spanned::new(span, BinOpKind::And), l, r),
     ExprKindCompare,
 }
 
 ExprKindCompare: ExprKind = {
     <l: ExprTier<ExprKindLattice>> <span: Span<"==">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Eq), l, r),
     <l: ExprTier<ExprKindLattice>> <span: Span<"<">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Lt), l, r),
-    <l: ExprTier<ExprKindLattice>> <span: Span<"<=">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Le), l, r),
-    <l: ExprTier<ExprKindLattice>> <span: Span<"!=">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ne), l, r),
-    <l: ExprTier<ExprKindLattice>> <span: Span<">=">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ge), l, r),
+    <l: ExprTier<ExprKindLattice>> <span: Span<SymLe>> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Le), l, r),
+    <l: ExprTier<ExprKindLattice>> <span: Span<SymNe>> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ne), l, r),
+    <l: ExprTier<ExprKindLattice>> <span: Span<SymGe>> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Ge), l, r),
     <l: ExprTier<ExprKindLattice>> <span: Span<">">> <r: ExprTier<ExprKindCompare>> => ExprKind::Binary(Spanned::new(span, BinOpKind::Gt), l, r),
     ExprKindLattice,
 }
 
+SymNot: () = { "¬", "!" }
+SymLe: () = { "≤", "<=" }
+SymGe: () = { "≥", ">=" }
+SymNe: () = { "≠", "!=" }
+SymAnd: () = { "∧", "&&" }
+SymOr: () = { "∨", "||" }
+SymForall: () = { "∀", "forall" }
+SymExists: () = { "∃", "exists" }
 SymCap: () = { "⊓", "\\cap" }
 SymCup: () = { "⊔", "\\cup" }
 SymOplus: () = { "+", "⊕", "\\oplus" }
@@ -148,15 +161,25 @@ ExprKindFactor: ExprKind = {
 }
 
 ExprKindTerm: ExprKind = {
-    "let" "(" <ident: Ident> "," <val: Expr> "," <expr: Expr> ")" => ExprKind::Subst(ident, val, expr),
-    "ite" "(" <cond: Expr> "," <a: Expr> "," <b: Expr> ")" => ExprKind::Ite(cond, a, b),
-    <call: ExprCall> => call,
-    <span: Span<"!">> <expr: ExprTier<ExprKindTerm>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Not), expr),
+    <span: Span<SymNot>> <expr: ExprTier<ExprKindTerm>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Not), expr),
     <span: Span<"~">> <expr: ExprTier<ExprKindTerm>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Non), expr),
     <span: Span<"?">> <expr: ExprTier<ExprKindTerm>> => ExprKind::Unary(Spanned::new(span, UnOpKind::Embed), expr),
+    ExprKindPostfix,
+}
+
+Substitution: (Ident, Expr) = {
+    <ident: Ident> "->" <value: Expr> => (ident, value),
+}
+
+ExprKindPostfix: ExprKind = {
+    <expr: ExprTier<ExprKindPostfix>> "[" <substs: CommaPlus<Substitution>> "]"
+        => ExprKind::Subst(substs.into(), expr),
+    "let" "(" <ident: Ident> "," <val: Expr> "," <expr: Expr> ")" => ExprKind::Subst([(ident, val)].into(), expr),
+    "ite" "(" <cond: Expr> "," <a: Expr> "," <b: Expr> ")" => ExprKind::Ite(cond, a, b),
+    <call: ExprCall> => call,
     <l: @L> "[" <expr: Expr> "]" <r: @R> => ExprKind::Unary(Spanned::new(span(file, l, r), UnOpKind::Iverson), expr),
     <l: @L> "(" <expr: Expr> ")" <r: @R> => ExprKind::Unary(Spanned::new(span(file, l, r), UnOpKind::Parens), expr),
-    <l: @L> <lit: LitKind> <r: @R> => ExprKind::Lit(spanned(file, l, r, lit)),
+    <lit: LitKind> => ExprKind::Lit(lit),
     <ident: Ident> => ExprKind::Var(ident),
 }
 
@@ -167,9 +190,9 @@ ExprCall: ExprKind = {
 SymInfty: () = { "∞", "\\infty" }
 
 LitKind: LitKind = {
-    <s:r#""[^"]*""#> => LitKind::Str(Symbol::intern(&s[1..s.len()-1])),
-    <num: r"[0-9]+"> => LitKind::UInt(BigUint::from_str(num).unwrap()),
-    <num: r"[0-9]+\.[0-9]+"> => LitKind::Frac(parse_decimal(num).unwrap()),
+    <s: string> => LitKind::Str(Symbol::intern(&s[1..s.len()-1])),
+    <num: integer> => LitKind::UInt(BigUint::from_str(num).unwrap()),
+    <num: decimal> => LitKind::Frac(parse_decimal(num).unwrap()),
     SymInfty => LitKind::Infinity,
     "true" => LitKind::Bool(true),
     "false" => LitKind::Bool(false),
@@ -217,7 +240,7 @@ StmtKind: StmtKind = {
     "if" SymCap <block1: Block> "else" <block2: Block> => StmtKind::Demonic(block1, block2),
     "if" SymCup <block1: Block> "else" <block2: Block> => StmtKind::Angelic(block1, block2),
     "if" <cond: Expr> <block1: Block> <block2: ("else" <Block>)?> => {
-        let block2 = block2.unwrap_or_else(|| spanned(file, block1.span.end, block1.span.end, vec![]));
+        let block2 = block2.unwrap_or_else(|| Spanned::new(block1.span.at_end(), vec![]));
         StmtKind::If(cond, block1, block2)
     },
     "while" <cond: Expr> <block1: Block> => StmtKind::While(cond, block1),

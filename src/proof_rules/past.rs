@@ -8,25 +8,25 @@
 //!
 //! The decrease must be positive and smaller than k.
 //!
-use std::{any::Any, fmt};
+use std::fmt;
 
 use num::Zero;
 
 use crate::{
     ast::{
-        util::VariableCollector,
-        visit::{walk_expr, walk_stmt, VisitorMut},
         BinOpKind, DeclKind, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Files, Ident,
-        ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, UnOpKind,
+        ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind,
+        util::VariableCollector,
+        visit::{VisitorMut, walk_expr, walk_stmt},
     },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
     intrinsic::annotations::{
-        tycheck_annotation_call, AnnotationDecl, AnnotationError, AnnotationKind, Calculus,
+        AnnotationDecl, AnnotationError, AnnotationKind, tycheck_annotation_call,
     },
-    proof_rules::calculus::{ApproximationKind, CalculusType, FixpointKind},
+    proof_rules::calculus::CalculusType,
     tyctx::TyCtx,
 };
 
@@ -93,51 +93,27 @@ impl Encoding for PASTAnnotation {
         tcx: &TyCtx,
         call_span: Span,
         _args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
     ) -> Result<Vec<Diagnostic>, AnnotationError> {
-        if let StmtKind::While(_, body) = &inner_stmt.node {
-            PastBodyValidator {
-                tcx,
-                annotation_name: self.name(),
-                call_span,
-            }
-            .visit_block(&mut body.clone())?;
+        PastBodyValidator {
+            tcx,
+            annotation_name: self.name(),
+            call_span,
         }
+        .visit_block(&mut loop_stmt.body.clone())?;
         Ok(vec![])
-    }
-
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        // @past is only sound with @ert; any other explicit calculus yields unknown.
-        if let Some(c) = calculus {
-            if !matches!(c.calculus_type, CalculusType::Ert) {
-                return ApproximationKind::UNKNOWN;
-            }
-        }
-        match (fixpoint_kind, inner_approximation_kind) {
-            (FixpointKind::Least, ApproximationKind::EXACT) => ApproximationKind::OVER,
-            _ => ApproximationKind::UNKNOWN,
-        }
-    }
-
-    fn default_fixpoint_kind(&self, _direction: Direction, _args: &[Expr]) -> FixpointKind {
-        FixpointKind::Least
     }
 
     fn transform(
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let annotation_span = enc_env.call_span;
 
-        if enc_env.direction != Direction::Up {
+        if enc_env.proc.direction != Direction::Up {
             return Err(AnnotationError::WrongProcedureDirection {
                 span: annotation_span,
                 annotation_name: self.name(),
@@ -145,7 +121,7 @@ impl Encoding for PASTAnnotation {
             });
         }
 
-        let [inv, eps, k] = three_args(args);
+        let [inv, eps, k] = args else { unreachable!() };
         let builder = ExprBuilder::new(annotation_span);
 
         let eps_val = lit_rational(eps);
@@ -162,22 +138,12 @@ impl Encoding for PASTAnnotation {
         let eps = builder.cast(TyKind::EUReal, eps.clone());
         let k = builder.cast(TyKind::EUReal, k.clone());
 
-        let loop_guard = if let StmtKind::While(guard, _) = &inner_stmt.node {
-            guard
-        } else {
-            return Err(AnnotationError::NotOnWhile {
-                span: annotation_span,
-                annotation_name: self.name(),
-                annotated: Box::new(inner_stmt.clone()),
-            });
-        };
-
+        let loop_guard = loop_stmt.guard;
         let bounded_on_exit = encode_exit_bound(tcx, &enc_env, loop_guard, inv, &k);
         let k_bounded_by_invariant = encode_continuation_bound(tcx, &enc_env, loop_guard, inv, &k);
-        let mut variables = VariableCollector::from_stmt(inner_stmt);
+        let mut variables = loop_stmt.variables();
         variables.add_expr(inv);
-        let decreases =
-            encode_decrease(tcx, &enc_env, inner_stmt, loop_guard, inv, &eps, &variables);
+        let decreases = encode_decrease(tcx, &enc_env, loop_stmt, inv, &eps, &variables);
         let summary = encode_summary(
             annotation_span,
             loop_guard,
@@ -185,19 +151,12 @@ impl Encoding for PASTAnnotation {
             variables.free_modified().collect(),
         );
 
-        Ok(GeneratedEncoding {
-            block: Spanned::new(annotation_span, vec![summary]),
-            decls: Some(vec![bounded_on_exit, k_bounded_by_invariant, decreases]),
-            diagnostics: vec![],
-        })
-    }
-
-    fn is_terminator(&self) -> bool {
-        false
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
+        Ok(enc_env.with_obligations(
+            Direction::Up,
+            &[CalculusType::Ert],
+            Spanned::new(annotation_span, vec![summary]),
+            vec![bounded_on_exit, k_bounded_by_invariant, decreases],
+        ))
     }
 }
 
@@ -218,7 +177,7 @@ fn encode_summary(span: Span, guard: &Expr, invariant: &Expr, modified_vars: Vec
             StmtKind::Havoc(Direction::Up, modified_vars),
         ));
     }
-    let condition = builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), guard.clone());
+    let condition = builder.embed(TyKind::EUReal, guard.clone());
     body.push(Spanned::new(
         span,
         StmtKind::Assume(Direction::Up, condition),
@@ -275,13 +234,13 @@ impl VisitorMut for PastBodyValidator<'_> {
     }
 
     fn visit_expr(&mut self, expr: &mut Expr) -> Result<(), Self::Err> {
-        if let ExprKind::Call(ident, _) = &expr.kind {
-            if matches!(
+        if let ExprKind::Call(ident, _) = &expr.kind
+            && matches!(
                 self.tcx.get(*ident).unwrap().as_ref(),
                 DeclKind::ProcDecl(_)
-            ) {
-                return Err(self.unsupported(expr.span, "Procedure calls are not supported."));
-            }
+            )
+        {
+            return Err(self.unsupported(expr.span, "Procedure calls are not supported."));
         }
         walk_expr(self, expr)
     }
@@ -297,20 +256,13 @@ fn encode_exit_bound(
 ) -> DeclKind {
     let span = enc_env.call_span;
     let builder = ExprBuilder::new(span);
-    let condition = builder.unary(
-        UnOpKind::Embed,
-        Some(tcx.spec_ty().clone()),
-        builder.binary(
-            BinOpKind::Le,
-            Some(TyKind::Bool),
+    let condition = builder.embed(
+        tcx.spec_ty().clone(),
+        builder.le(
             builder.binary(
                 BinOpKind::Mul,
                 Some(TyKind::EUReal),
-                builder.unary(
-                    UnOpKind::Iverson,
-                    Some(TyKind::EUReal),
-                    builder.unary(UnOpKind::Not, Some(TyKind::Bool), loop_guard.clone()),
-                ),
+                builder.iverson(builder.not(loop_guard.clone())),
                 inv.clone(),
             ),
             k.clone(),
@@ -348,14 +300,12 @@ fn encode_continuation_bound(
 ) -> DeclKind {
     let span = enc_env.call_span;
     let builder = ExprBuilder::new(span);
-    let condition = builder.binary(
-        BinOpKind::Le,
-        Some(TyKind::Bool),
+    let condition = builder.le(
         // [guard] * k
         builder.binary(
             BinOpKind::Mul,
             Some(TyKind::EUReal),
-            builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), loop_guard.clone()),
+            builder.iverson(loop_guard.clone()),
             k.clone(),
         ),
         // ([guard] * invariant) + [!guard]
@@ -365,25 +315,16 @@ fn encode_continuation_bound(
             builder.binary(
                 BinOpKind::Mul,
                 Some(TyKind::EUReal),
-                builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), loop_guard.clone()),
+                builder.iverson(loop_guard.clone()),
                 inv.clone(),
             ),
-            builder.unary(
-                UnOpKind::Iverson,
-                Some(TyKind::EUReal),
-                builder.unary(UnOpKind::Not, Some(TyKind::Bool), loop_guard.clone()),
-            ),
+            builder.iverson(builder.not(loop_guard.clone())),
         ),
     );
 
-    let finite = builder.binary(
-        BinOpKind::Lt,
-        Some(TyKind::Bool),
-        inv.clone(),
-        builder.infinity_lit(),
-    );
-    let condition = builder.binary(BinOpKind::And, Some(TyKind::Bool), finite, condition);
-    let condition = builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), condition);
+    let finite = builder.lt(inv.clone(), builder.infinity_lit());
+    let condition = builder.and(finite, condition);
+    let condition = builder.embed(TyKind::EUReal, condition);
     let variables = VariableCollector::from_expr(&condition)
         .used_variables
         .into_iter()
@@ -409,8 +350,7 @@ fn encode_continuation_bound(
 fn encode_decrease(
     tcx: &TyCtx,
     enc_env: &EncodingEnvironment,
-    loop_stmt: &Stmt,
-    loop_guard: &Expr,
+    loop_stmt: WhileLoop<'_>,
     inv: &Expr,
     eps: &Expr,
     variables: &VariableCollector,
@@ -431,21 +371,17 @@ fn encode_decrease(
     let (mut input_init_vars, mut body) = encode_initial_state(tcx, span, &modified_vars);
     input_init_vars.extend(variables.free_read_only());
     let init_inv = to_init_expr(tcx, span, inv, &inv_variables);
-    body.push(
-        encode_iter(
-            enc_env,
-            loop_stmt,
-            hey_const(span, inv, Direction::Down, tcx).into(),
-        )
-        .unwrap(),
-    );
+    body.push(loop_stmt.iteration(
+        enc_env.stmt_span,
+        hey_const(span, inv, Direction::Down, tcx).into(),
+    ));
 
     // Evaluate the guard in the same initial state as the invariant.
-    let init_guard = to_init_expr(tcx, span, loop_guard, &modified_vars);
+    let init_guard = to_init_expr(tcx, span, loop_stmt.guard, &modified_vars);
     let pre = builder.binary(
         BinOpKind::Mul,
         Some(TyKind::EUReal),
-        builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), init_guard),
+        builder.iverson(init_guard),
         builder.binary(BinOpKind::Sub, Some(TyKind::EUReal), init_inv, eps.clone()),
     );
 
@@ -455,7 +391,7 @@ fn encode_decrease(
         outputs: params_from_idents(modified_vars, tcx),
         spec: vec![
             ProcSpec::Requires(pre),
-            ProcSpec::Ensures(builder.cast(TyKind::EUReal, builder.uint(0))),
+            ProcSpec::Ensures(builder.zero_lit(&TyKind::EUReal)),
         ],
         body: Spanned::new(span, body),
         direction: Direction::Up,

@@ -5,19 +5,19 @@ use itertools::Itertools;
 
 use crate::{
     ast::{
+        BinOpKind, Block, DeclKind, Expr, ExprBuilder, ExprData, ExprKind, Ident, Spanned, TyKind,
+        UnOpKind, VarKind,
         diagnostic::{Span, SpanVariant},
         stmt::{Direction, Stmt, StmtKind},
-        visit::{walk_stmt, VisitorMut},
-        BinOpKind, Block, DeclKind, Expr, ExprBuilder, ExprData, ExprKind, Ident, Shared, Spanned,
-        TyKind, UnOpKind, VarKind,
+        visit::{VisitorMut, walk_stmt},
     },
     driver::commands::options::OptimizationOptions,
     intrinsic::{
-        distributions::{Dist, DistributionProc},
         ProcIntrin,
+        distributions::{Dist, DistributionProc},
     },
-    proof_rules::ident_to_expr,
     tyctx::TyCtx,
+    util::Shared,
 };
 #[derive(Debug)]
 pub enum PassifyError {
@@ -69,7 +69,7 @@ impl<'tcx> Passify<'tcx> {
             self.substitutions
                 .iter()
                 .filter(|(k, _)| filter_idents(**k))
-                .map(|(k, v)| (*k, ident_to_expr(self.tcx, span, *v))),
+                .map(|(k, v)| (*k, builder.var(*v, self.tcx))),
         )
     }
 
@@ -87,7 +87,7 @@ impl<'tcx> Passify<'tcx> {
                 BinOpKind::Eq
             },
             Some(TyKind::Bool),
-            ident_to_expr(self.tcx, span, assume_lhs),
+            expr_builder.var(assume_lhs, self.tcx),
             assume_rhs.clone(),
         );
         let embedded_passified_equals_expr = expr_builder.unary(
@@ -272,6 +272,7 @@ impl<'tcx> Passify<'tcx> {
         }
         for (branch, mut pass_branch) in [(branch_a, pass_branch_a), (branch_b, pass_branch_b)] {
             let branch_span = branch.span.variant(SpanVariant::Passify);
+            let builder = ExprBuilder::new(branch_span);
             let joining_blocks = substitution_diff
                 .iter()
                 .flat_map(|differing_ident| {
@@ -282,7 +283,7 @@ impl<'tcx> Passify<'tcx> {
                         .unwrap_or(*differing_ident);
                     let passified = *(self.substitutions.get(differing_ident))
                         .expect("these should be preassigned from the loop above");
-                    let rhs = ident_to_expr(pass_branch.tcx, branch_span, ident_in_branch);
+                    let rhs = builder.var(ident_in_branch, pass_branch.tcx);
                     if pass_branch.stop_passifying_idents {
                         // A havoc here would sit below the opposite-direction assume in the vc,
                         // where qelim cannot remove its quantifier, so join with a plain assignment.
@@ -339,8 +340,8 @@ impl<'tcx> VisitorMut for Passify<'tcx> {
             }
             StmtKind::Angelic(..) | StmtKind::Demonic(..) => {
                 let (nondet_direction, branch_a, branch_b) = match &mut s.node {
-                    StmtKind::Angelic(ref mut a, ref mut b) => (Direction::Up, a, b),
-                    StmtKind::Demonic(ref mut a, ref mut b) => (Direction::Down, a, b),
+                    StmtKind::Angelic(a, b) => (Direction::Up, a, b),
+                    StmtKind::Demonic(a, b) => (Direction::Down, a, b),
                     _ => unreachable!(),
                 };
                 if nondet_direction != self.direction {

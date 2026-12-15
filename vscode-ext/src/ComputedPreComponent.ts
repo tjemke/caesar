@@ -1,23 +1,18 @@
-import { MarkdownString, Range, TextEditorDecorationType } from "vscode";
+import { MarkdownString, TextEditorDecorationType } from "vscode";
 import * as vscode from 'vscode';
 import { InlineGhostTextViewConfig } from "./Config";
-import { ServerStatus } from "./CaesarClient";
+import { ComputedPreNotification, ServerStatus } from "./CaesarClient";
 import { DocumentMap, Verifier } from "./Verifier";
 import { ConfigurationConstants } from "./constants";
-import { WalkthroughComponent } from "./WalkthroughComponent";
 
 export class ComputedPreComponent {
 
-    private walkthroughComponent: WalkthroughComponent;
-
     private enabled: boolean;
-    private computedPres: DocumentMap<[Range, boolean, [string, string][]][]>;
+    private computedPres: DocumentMap<ComputedPreNotification['pres']>;
 
     private decorationType: TextEditorDecorationType;
 
     constructor(verifier: Verifier) {
-        this.walkthroughComponent = verifier.walkthrough;
-
         // create decoration
         const backgroundColor = new vscode.ThemeColor('caesar.inlineGhostBackgroundColor');
         const color = new vscode.ThemeColor('caesar.inlineGhostForegroundColor');
@@ -62,30 +57,26 @@ export class ComputedPreComponent {
             this.render();
         }));
 
-        // listen to custom/computedPre notifications
         verifier.client.onComputedPre((update) => {
             this.computedPres.insert(update.document, update.pres);
+            if (update.pres.length) {
+                void verifier.walkthrough?.setExplainedVc(true);
+            }
             this.render();
         });
 
         // clear all information when a new verification task is started
         verifier.client.onStatusUpdate((status) => {
-            if (status === ServerStatus.Verifying) {
+            if (status === ServerStatus.Verifying || status === ServerStatus.Stopped || status === ServerStatus.Error) {
                 for (const [_document, results] of this.computedPres.entries()) {
                     results.length = 0;
                 }
                 this.render();
             }
         });
-
-
-
-        // TODO: listen to content changes to remove lines?
     }
 
     render() {
-        let adddedLines = false;
-
         for (const [document_id, expr_expls] of this.computedPres.entries()) {
             for (const editor of vscode.window.visibleTextEditors) {
                 if (editor.document.uri.toString() !== document_id.uri) {
@@ -99,7 +90,7 @@ export class ComputedPreComponent {
 
                     for (const [range, isBlockItself, expls] of expr_expls) {
                         const line = range.start.line;
-                        if (processedLines.has(line)) {
+                        if (!expls.length || processedLines.has(line)) {
                             continue;
                         }
                         processedLines.add(line);
@@ -142,12 +133,7 @@ export class ComputedPreComponent {
                 }
 
                 editor.setDecorations(this.decorationType, decorations);
-                adddedLines = adddedLines || decorations.length > 0;
             }
-        }
-
-        if (adddedLines) {
-            void this.walkthroughComponent.setExplainedVc(true);
         }
     }
 }

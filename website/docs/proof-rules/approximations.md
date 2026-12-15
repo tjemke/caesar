@@ -60,7 +60,7 @@ For an overview of what Caesar does and does not check automatically, see [What 
 ## Quick Overview
 
 To verify or refute a lower/upper bound (<TokProc />/<TokCoproc />), the proof rules must induce the right approximation (<TokOver />/<TokUnder />) between original semantics ($orig$) and verification condition semantics ($vc$).
-See [Proof Rule Approximations](#proof-rule-approximations) for the loop-body conditions.
+See [Proof Rule Approximations](#proof-rule-approximations) for the conditions on individual rules.
 
 {(() => {
   const cards = [
@@ -89,7 +89,8 @@ See [Proof Rule Approximations](#proof-rule-approximations) for the loop-body co
 <div className={styles.exampleBox}>
 <div className={styles.exampleBoxTitle}>Example: Sound and Unsound Proofs and Refutations</div>
 
-In all four examples, the geometric loop continues with probability $1/2$ on each iteration, so the expected final value of `x` is `init_x + 1`.
+The following examples use the same geometric loop.
+It continues with probability $1/2$ on each iteration, so the expected final value of `x` is `init_x + 1`.
 
 <Tabs groupId="full-spectrum-outcomes">
   <TabItem value="sound-proof" label="Sound Proof">
@@ -107,7 +108,7 @@ Caesar verifies that `init_x + 2` is an upper bound using the superinvariant `it
     @invariant(ite(cont, x + 1, x))
     while cont {
         cont = flip(0.5)
-        if cont {x = x + 1 } else { }
+        if cont { x = x + 1 } else {}
     }
 }
 ```
@@ -116,6 +117,7 @@ Caesar verifies that `init_x + 2` is an upper bound using the superinvariant `it
   <TabItem value="sound-refutation" label="Sound Refutation">
 <div className={styles.fullSpectrumCode}>
 
+[Unrolling](./unrolling#bounded-model-checking) can refute the proposed upper bound `init_x` without an invariant.
 At `init_x = 0`, the unrolling gives a lower bound of $1/4$ from executions that continue once and then exit.
 This exceeds the proposed upper bound `init_x`, so Caesar reports a _counterexample to the property_.
 
@@ -126,20 +128,47 @@ This exceeds the proposed upper bound `init_x`, so Caesar reports a _counterexam
 {
     x = init_x
     var cont: Bool = true
-    @unroll(3, 0)
+    @unroll(3)
     while cont {
         cont = flip(0.5)
         if cont { x = x + 1 } else {}
     }
 }
 ```
+
+<details>
+<summary>Refuting a Lower Bound by Induction</summary>
+
+For the same loop, we can also refute the claim that the expected final value of `x` is *at least* `init_x + 2`.
+We use a `proc` to state this lower bound.
+With `@wp`, [Park induction](./induction#using-induction) checks a superinvariant in both a `proc` and a `coproc`.
+
+```heyvl {1-2,7}
+@wp proc refute_by_induction(init_x: UInt) -> (x: UInt)
+    pre init_x + 2
+    post x
+{
+    x = init_x
+    var cont: Bool = true
+    @invariant(ite(cont, x + 1, x))
+    while cont {
+        cont = flip(0.5)
+        if cont { x = x + 1 } else {}
+    }
+}
+```
+
+The superinvariant `ite(cont, x + 1, x)` gives the upper bound `init_x + 1` at loop entry.
+This is strictly below the proposed lower bound `init_x + 2`, so Caesar reports a _counterexample to the property_.
+
+</details>
 </div>
   </TabItem>
   <TabItem value="unsound-proof" label="Unsound Proof">
 <div className={styles.fullSpectrumCode}>
 
-The subinvariant check succeeds for the candidate `ite(cont, x + 1, x)`.
-Caesar reports _unsound verification_ because the subinvariant conditions alone cannot establish a lower bound on the least fixed point used by `@wp`.
+The proposed lower bound `init_x + 1` equals the upper bound from the superinvariant, so the verification condition holds.
+Caesar reports _unsound verification_ because an upper bound alone cannot establish the proposed lower bound.
 
 ```heyvl {1-2}
 @wp proc unsound_proof(init_x: UInt) -> (x: UInt)
@@ -221,12 +250,15 @@ We recommend reading the following literature for formal accounts of the above s
 
 ### How Caesar Selects Original Semantics
 
-1. If a calculus annotation (`@wp`, `@wlp`, `@uwlp`, or `@ert`) is present on a (co)proc:
-   - <TokLFP /> for `@wp` and `@ert`,
-   - <TokGFP /> for `@wlp` (top `1`) and `@uwlp` (top `\infty`).
-2. Otherwise selected by the proof rule so that verifications are sound (see [Proof Rule Approximations](#proof-rule-approximations)).
-   - E.g. for Induction, <TokGFP /> semantics are used for <TokProc />s and <TokLFP /> semantics for <TokCoproc />s.
-   - E.g. for Loop Unrolling, <TokLFP /> semantics are used for <TokProc />s and <TokGFP /> semantics for <TokCoproc />s.
+A calculus annotation fixes the semantics of every loop in the procedure.
+For a given calculus, the [proof rule](#proof-rule-approximations) determines how Caesar approximates the loop's preexpectation.
+Switching between a <TokProc /> and a <TokCoproc /> changes the proposed bound from a lower bound to an upper bound or vice versa.
+The approximation stays the same.
+
+Without a calculus annotation, each loop rule infers its semantics from its arguments and the procedure kind.
+
+- [Induction and k-induction](./induction#soundness) default to <TokGFP /> in a <TokProc /> and <TokLFP /> in a <TokCoproc />.
+- [Loop unrolling](./unrolling#usage) and [ω-invariants](./omega-invariants#soundness) default to <TokLFP /> in a <TokProc /> and <TokGFP /> in a <TokCoproc /> unless an explicit terminator selects the semantics.
 
 ## Approximations, Proofs, and Refutations
 
@@ -410,9 +442,24 @@ See the [Quick Overview](#quick-overview) for supported refutations.
   </tbody>
 </table>
 
+If the callee satisfies its specification, the [procedure call rule](../heyvl/procs#calling-procedures) gives a lower bound on its preexpectation for a <TokProc /> and an upper bound for a <TokCoproc />.
+For recursive calls, the [calculus restrictions](#what-is-checked) also apply.
+
 For loops, the loop-body approximation must be compatible with the chosen rule.
 For example, for k-Induction under <TokLFP />, the loop body must be <TokOver /> so the whole loop is <TokOver />.
-Additionally, the rules [Almost-Sure Termination Rule](./ast#new-proof-rule), [Positive Almost-Sure Termination Rule](./past#past-from-ranking-superinvariants), and [Optional Stopping Theorem](./ost) require the loop body to be <TokExact />.
+The [`@ast`](./ast#new-proof-rule), [`@ast_sublevel`](./ast-sublevel), [`@past`](./past#past-from-ranking-superinvariants), and [`@ost`](./ost) annotations require the loop body to be <TokExact />.
+
+Caesar checks the side conditions of these rules in generated procedures.
+For example, once the side conditions of `@ast` hold, its lower bound can prove a <TokProc /> specification or refute a <TokCoproc /> specification.
+If any side condition remains unproved, Caesar cannot use the bound for either conclusion.
+If the procedure's verification condition holds but a side condition remains unproved, Caesar reports `Verification incomplete` and lists the unproved side conditions.
+
+For [unrolling](./unrolling#usage) and [ω-invariants](./omega-invariants#soundness), omit the terminator so the calculus selects the starting value.
+For example, `@wp` starts at `0`, a lower bound on the loop's weakest preexpectation.
+Starting at `1` instead would give `1` after every unfolding of `while true {}`, although its weakest preexpectation is `0`.
+Caesar compares an explicit terminator with the default literal for the calculus.
+If they differ, Caesar warns and still uses the approximation shown in the table.
+You must justify that the terminator bounds the loop's preexpectation from below for `@wp` and `@ert` or from above for `@wlp` and `@uwlp`.
 
 ## What Is Checked By Caesar {#what-is-checked}
 

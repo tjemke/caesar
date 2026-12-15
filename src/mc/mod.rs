@@ -10,22 +10,22 @@ use std::{cell::RefCell, collections::HashSet, convert::TryInto, mem};
 
 use ariadne::ReportKind;
 use jani::{
+    Identifier,
     exprs::{BinaryExpression, BinaryOp, CallExpression, Expression, IteExpression},
     models::{
         Composition, CompositionElement, ConstantDeclaration, FunctionDefinition, Metadata, Model,
         ModelFeature, ParameterDefinition, VariableDeclaration,
     },
     types::{BasicType, BoundedType, BoundedTypeBase, Type},
-    Identifier,
 };
 use lsp_types::NumberOrString;
 
 use crate::{
     ast::{
+        BinOpKind, Block, DeclKind, Diagnostic, Expr, ExprBuilder, ExprKind, Ident, Label, LitKind,
+        ProcDecl, Span, Stmt, StmtKind, TyKind, UnOpKind,
         util::{is_bot_lit, is_top_lit},
-        visit::{walk_stmt, VisitorMut},
-        BinOpKind, Block, DeclKind, Diagnostic, Expr, ExprBuilder, ExprData, ExprKind, Ident,
-        Label, LitKind, ProcDecl, Shared, Span, Spanned, Stmt, StmtKind, TyKind, UnOpKind,
+        visit::{VisitorMut, walk_stmt},
     },
     driver::commands::options::ModelCheckingOptions,
     procs::proc_verify::encode_proc_verify,
@@ -34,8 +34,8 @@ use crate::{
 };
 
 use self::{
-    opsem::{translate_block, OpAutomaton},
-    specs::{extract_properties, SpecAutomaton},
+    opsem::{OpAutomaton, translate_block},
+    specs::{SpecAutomaton, extract_properties},
 };
 
 #[derive(Debug)]
@@ -221,15 +221,15 @@ pub fn proc_to_model(
 }
 
 fn check_calculus_annotation(proc: &ProcDecl) -> Result<(), JaniConversionError> {
-    if let Some(calculus) = proc.calculus {
-        if &calculus.name != "wp" && &calculus.name != "ert"
-        // yeah that's ugly
-        {
-            return Err(JaniConversionError::UnsupportedCalculus {
-                proc: proc.name,
-                calculus,
-            });
-        }
+    if let Some(calculus) = proc.calculus
+        && &calculus.name != "wp"
+        && &calculus.name != "ert"
+    // yeah that's ugly
+    {
+        return Err(JaniConversionError::UnsupportedCalculus {
+            proc: proc.name,
+            calculus,
+        });
     }
     Ok(())
 }
@@ -465,16 +465,20 @@ impl<'a> ExprTranslator<'a> {
             // TODO: for the cast we just hope for the best
             ExprKind::Cast(operand) => self.translate(operand),
             ExprKind::Quant(_, _, _, _) => Err(unsupported_expr_err()),
-            ExprKind::Subst(_, _, _) => todo!(),
-            ExprKind::Lit(lit) => match &lit.node {
+            ExprKind::Subst(..) => todo!(),
+            ExprKind::Lit(lit) => match lit {
                 LitKind::UInt(val) => Ok(Expression::from(
                     TryInto::<u64>::try_into(val).map_err(|_| unsupported_expr_err())?,
                 )),
                 LitKind::Bool(val) => Ok(Expression::from(*val)),
                 LitKind::Frac(frac) => Ok(Expression::from(BinaryExpression {
                     op: BinaryOp::Divide,
-                    left: TryInto::<u64>::try_into(frac.numer()).unwrap().into(),
-                    right: TryInto::<u64>::try_into(frac.denom()).unwrap().into(),
+                    left: TryInto::<u64>::try_into(frac.numer())
+                        .map_err(|_| unsupported_expr_err())?
+                        .into(),
+                    right: TryInto::<u64>::try_into(frac.denom())
+                        .map_err(|_| unsupported_expr_err())?
+                        .into(),
                 })),
                 LitKind::Str(_) | LitKind::Infinity => Err(unsupported_expr_err()),
             },
@@ -522,6 +526,13 @@ impl<'a> ExprTranslator<'a> {
     ) -> Result<Expression, JaniConversionError> {
         if let Some(decl) = self.tcx.get(*ident) {
             match &*decl {
+                DeclKind::FuncIntrin(_) if ident.name.eq("pow") => {
+                    Ok(Expression::from(BinaryExpression {
+                        op: BinaryOp::Pow,
+                        left: self.translate(&args[0])?,
+                        right: self.translate(&args[1])?,
+                    }))
+                }
                 DeclKind::FuncDecl(func) => {
                     let func = func.borrow();
                     if func.body.borrow().is_none() {
@@ -550,37 +561,25 @@ impl<'a> ExprTranslator<'a> {
 /// handles the `!?(expr)` idiom, returning `?(!expr)`, as well as top and
 /// bottom literals.
 fn extract_embed(expr: &Expr) -> Option<Expr> {
+    let builder = ExprBuilder::new(expr.span);
     if let ExprKind::Unary(op, operand) = &expr.kind {
         match op.node {
             UnOpKind::Embed => return Some(operand.clone()),
             UnOpKind::Not => {
-                if let ExprKind::Unary(op, inner_operand) = &operand.kind {
-                    if op.node == UnOpKind::Embed {
-                        let builder = ExprBuilder::new(expr.span);
-                        return Some(builder.unary(
-                            UnOpKind::Not,
-                            Some(TyKind::Bool),
-                            inner_operand.clone(),
-                        ));
-                    }
+                if let ExprKind::Unary(op, inner_operand) = &operand.kind
+                    && op.node == UnOpKind::Embed
+                {
+                    return Some(builder.not(inner_operand.clone()));
                 }
             }
             _ => {}
         }
     }
     if is_bot_lit(expr) {
-        return Some(Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(expr.span, LitKind::Bool(false))),
-            ty: Some(TyKind::Bool),
-            span: expr.span,
-        }));
+        return Some(builder.bool_lit(false));
     }
     if is_top_lit(expr) {
-        return Some(Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(expr.span, LitKind::Bool(true))),
-            ty: Some(TyKind::Bool),
-            span: expr.span,
-        }));
+        return Some(builder.bool_lit(true));
     }
     None
 }

@@ -1,6 +1,7 @@
 use std::{cmp::Ordering, fmt};
 
 use crate::pretty::{Doc, SimplePretty};
+use crate::util::ThinSlice;
 
 use super::{DeclRef, DomainDecl, Ident};
 
@@ -20,7 +21,7 @@ pub enum TyKind {
     /// Unsigned real numbers with infinity.
     EUReal,
     /// A tuple type.
-    Tuple(Vec<TyKind>),
+    Tuple(ThinSlice<TyKind>),
     /// A list type.
     List(Box<TyKind>),
     /// A domain type.
@@ -30,7 +31,7 @@ pub enum TyKind {
     /// This is the current TyCtx's spec_ty
     SpecTy,
     /// A type defined somewhere which is not resolved yet.
-    Unresolved(Ident),
+    Unresolved(Box<Ident>),
     /// A placeholder or an error.
     None,
 }

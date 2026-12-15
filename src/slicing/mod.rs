@@ -1,9 +1,10 @@
 use std::rc::Rc;
 
 use crate::{
-    ast::{DeclKind, ExprData, ExprKind, LitKind, Shared, Spanned, Stmt, StmtKind, Symbol, TyKind},
+    ast::{DeclKind, ExprData, ExprKind, LitKind, Spanned, Stmt, StmtKind, Symbol, TyKind},
     intrinsic::annotations::AnnotationKind,
     tyctx::TyCtx,
+    util::Shared,
 };
 
 use self::selection::{SliceAnnotation, SliceAnnotationKind};
@@ -27,8 +28,7 @@ pub fn init_slicing(tcx: &mut TyCtx) {
     ] {
         let name = kind.name();
         let annotation = AnnotationKind::Slicing(Rc::new(SliceAnnotation { ident: name, kind }));
-        tcx.add_global(annotation.name());
-        tcx.declare(DeclKind::AnnotationDecl(annotation));
+        tcx.declare_global(DeclKind::AnnotationDecl(annotation));
     }
 }
 
@@ -42,10 +42,7 @@ pub fn wrap_with_success_message(stmt: Stmt, message: &str) -> Stmt {
 
 fn wrap_with_annotation(annotation: SliceAnnotationKind, stmt: Stmt, message: &str) -> Stmt {
     let string_lit = Shared::new(ExprData {
-        kind: ExprKind::Lit(Spanned::new(
-            stmt.span,
-            LitKind::Str(Symbol::intern(message)),
-        )),
+        kind: ExprKind::Lit(LitKind::Str(Symbol::intern(message))),
         ty: Some(TyKind::String),
         span: stmt.span,
     });

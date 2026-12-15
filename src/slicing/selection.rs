@@ -16,7 +16,7 @@ use std::ops::{BitOr, BitOrAssign};
 use crate::{
     ast::{Expr, ExprKind, Ident, LitKind, Param, Span, Spanned, Symbol, TyKind},
     front::tycheck::{Tycheck, TycheckError},
-    intrinsic::annotations::{tycheck_annotation_call, AnnotationDecl},
+    intrinsic::annotations::{AnnotationDecl, tycheck_annotation_call},
 };
 
 /// The effect of slicing a certain program statement in its context. Depending
@@ -347,10 +347,7 @@ impl SelectionBuilder {
 /// string literal expression.
 fn lit_expr_to_symbol(expr: &Expr) -> Symbol {
     match &expr.kind {
-        ExprKind::Lit(lit) => match lit.node {
-            LitKind::Str(symbol) => symbol,
-            _ => unreachable!(),
-        },
+        ExprKind::Lit(LitKind::Str(symbol)) => *symbol,
         _ => unreachable!(),
     }
 }

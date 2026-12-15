@@ -5,25 +5,19 @@ use std::rc::Rc;
 use crate::{
     ast::{DeclKind, Expr, Files, Ident, Span, Symbol, TyKind},
     front::tycheck::{ExpectedKind, Tycheck, TycheckError},
-    smt::{symbolic::Symbolic, translate_exprs::TranslateExprs},
+    smt::{SmtCtx, symbolic::Symbolic},
     tyctx::TyCtx,
 };
 
 use super::FuncIntrin;
 
 pub fn init_lists(_files: &mut Files, tcx: &mut TyCtx) {
-    let select_name = Ident::with_dummy_span(Symbol::intern("select"));
-    let select = SelectIntrin(select_name);
-    tcx.declare(DeclKind::FuncIntrin(Rc::new(select)));
-    tcx.add_global(select_name);
-    let store_name = Ident::with_dummy_span(Symbol::intern("store"));
-    let store = StoreIntrin(store_name);
-    tcx.declare(DeclKind::FuncIntrin(Rc::new(store)));
-    tcx.add_global(store_name);
-    let len_name = Ident::with_dummy_span(Symbol::intern("len"));
-    let len = LenIntrin(len_name);
-    tcx.declare(DeclKind::FuncIntrin(Rc::new(len)));
-    tcx.add_global(len_name);
+    let select = SelectIntrin(Ident::with_dummy_span(Symbol::intern("select")));
+    tcx.declare_global(DeclKind::FuncIntrin(Rc::new(select)));
+    let store = StoreIntrin(Ident::with_dummy_span(Symbol::intern("store")));
+    tcx.declare_global(DeclKind::FuncIntrin(Rc::new(store)));
+    let len = LenIntrin(Ident::with_dummy_span(Symbol::intern("len")));
+    tcx.declare_global(DeclKind::FuncIntrin(Rc::new(len)));
 }
 
 /// The function that retrieves an element from the list at some index.
@@ -43,7 +37,7 @@ impl FuncIntrin for SelectIntrin {
         call_span: Span,
         args: &mut [Expr],
     ) -> Result<TyKind, TycheckError> {
-        let (list, index) = if let [ref mut list, ref mut index] = args {
+        let (list, index) = if let [list, index] = args {
             (list, index)
         } else {
             return Err(TycheckError::ArgumentCountMismatch {
@@ -65,21 +59,16 @@ impl FuncIntrin for SelectIntrin {
         Ok(*element_ty.clone())
     }
 
-    fn translate_call<'smt, 'ctx>(
+    fn translate_call<'ctx>(
         &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
-        args: &[Expr],
+        ctx: &SmtCtx<'ctx>,
+        return_ty: &TyKind,
+        args: &[Symbolic<'ctx>],
     ) -> Symbolic<'ctx> {
-        let element_ty = if let Some(TyKind::List(ref element_ty)) = &args[0].ty {
-            element_ty
-        } else {
+        let [Symbolic::List(list), Symbolic::UInt(index)] = args else {
             unreachable!()
         };
-
-        let list = translate.t_list(&args[0]);
-        let index = translate.t_uint(&args[1]);
-        let value = list.get(&index);
-        Symbolic::from_dynamic(translate.ctx, element_ty, &value)
+        Symbolic::from_dynamic(ctx, return_ty, &list.get(index))
     }
 }
 
@@ -101,7 +90,7 @@ impl FuncIntrin for StoreIntrin {
         call_span: Span,
         args: &mut [Expr],
     ) -> Result<TyKind, TycheckError> {
-        let (list, index, value) = if let [ref mut list, ref mut index, ref mut value] = args {
+        let (list, index, value) = if let [list, index, value] = args {
             (list, index, value)
         } else {
             return Err(TycheckError::ArgumentCountMismatch {
@@ -125,16 +114,16 @@ impl FuncIntrin for StoreIntrin {
         Ok(list_ty.clone())
     }
 
-    fn translate_call<'smt, 'ctx>(
+    fn translate_call<'ctx>(
         &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
-        args: &[Expr],
+        ctx: &SmtCtx<'ctx>,
+        _return_ty: &TyKind,
+        args: &[Symbolic<'ctx>],
     ) -> Symbolic<'ctx> {
-        let list = translate.t_list(&args[0]);
-        let index = translate.t_uint(&args[1]);
-        let value = translate.t_symbolic(&args[2]);
-        let res = list.set(&index, &value.into_dynamic(translate.ctx));
-        Symbolic::List(res)
+        let [Symbolic::List(list), Symbolic::UInt(index), value] = args else {
+            unreachable!()
+        };
+        Symbolic::List(list.set(index, &value.clone().into_dynamic(ctx)))
     }
 }
 
@@ -163,12 +152,15 @@ impl FuncIntrin for LenIntrin {
         Ok(TyKind::UInt)
     }
 
-    fn translate_call<'smt, 'ctx>(
+    fn translate_call<'ctx>(
         &self,
-        translate: &mut TranslateExprs<'smt, 'ctx>,
-        args: &[Expr],
+        _ctx: &SmtCtx<'ctx>,
+        _return_ty: &TyKind,
+        args: &[Symbolic<'ctx>],
     ) -> Symbolic<'ctx> {
-        let list = translate.t_list(&args[0]);
+        let [Symbolic::List(list)] = args else {
+            unreachable!()
+        };
         Symbolic::UInt(list.len())
     }
 }

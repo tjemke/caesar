@@ -11,7 +11,8 @@ use std::{
 
 use ariadne::{Cache, Report, ReportBuilder, ReportKind, Source};
 use lsp_types::{
-    DiagnosticTag, NumberOrString, TextDocumentIdentifier, VersionedTextDocumentIdentifier,
+    DiagnosticTag, NumberOrString, Position, Range, TextDocumentIdentifier,
+    VersionedTextDocumentIdentifier,
 };
 use pathdiff::diff_paths;
 
@@ -94,13 +95,13 @@ impl StoredFile {
     }
 
     pub fn char_span(&self, span: Span) -> CharSpan {
-        assert!(span.start <= span.end);
+        assert!(span.start() <= span.end());
         let source = &self.source;
-        let start = (0..span.start)
+        let start = (0..span.start())
             .filter(|i| source.is_char_boundary(*i))
             .count();
         let end = start
-            + (span.start..span.end)
+            + (span.start()..span.end())
                 .filter(|i| source.is_char_boundary(*i))
                 .count();
         CharSpan {
@@ -229,93 +230,98 @@ pub enum SpanVariant {
     Slicing,
 }
 
-/// A region of source code in some file.
+/// A half-open byte range `start..end` measured from the beginning of a source file.
 ///
-/// Positions are located by bytes (not characters!).
-/// See [`CharSpan`] for the version which represents character offsets.
+/// Equal offsets denote an empty span at that position.
+/// The [`SpanVariant`] records which phase produced the span.
+/// Use [`CharSpan`] for character offsets.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Span {
-    pub file: FileId,
-    pub start: usize,
-    pub end: usize,
-    pub variant: SpanVariant,
+    file: FileId,
+    start: u32,
+    end: u32,
+    variant: SpanVariant,
 }
 
 impl Span {
+    /// Largest byte offset a span can represent.
+    pub const MAX_OFFSET: usize = u32::MAX as usize;
+
+    /// Panics if either byte offset exceeds [`Span::MAX_OFFSET`].
     pub fn new(file: FileId, start: usize, end: usize, origin: SpanVariant) -> Self {
+        #[cfg(target_pointer_width = "64")]
+        assert!(
+            start <= Self::MAX_OFFSET && end <= Self::MAX_OFFSET,
+            "span {start}..{end} exceeds maximum byte offset {}",
+            Self::MAX_OFFSET
+        );
         Span {
             file,
-            start,
-            end,
+            start: start as u32,
+            end: end as u32,
             variant: origin,
         }
     }
 
-    pub fn dummy_span() -> Self {
+    pub fn file(self) -> FileId {
+        self.file
+    }
+
+    /// Returns the inclusive start offset in bytes.
+    pub fn start(self) -> usize {
+        self.start as usize
+    }
+
+    /// Returns the exclusive end offset in bytes.
+    pub fn end(self) -> usize {
+        self.end as usize
+    }
+
+    /// Returns an empty span at the exclusive end of this span.
+    pub fn at_end(self) -> Self {
         Span {
-            file: FileId::DUMMY,
-            start: 0,
-            end: 0,
-            variant: SpanVariant::Parser,
+            start: self.end,
+            ..self
         }
+    }
+
+    /// Returns a span covering the final byte, or `None` for an empty span.
+    pub fn last_byte(self) -> Option<Self> {
+        (self.start < self.end).then(|| Span {
+            start: self.end - 1,
+            ..self
+        })
+    }
+
+    pub fn dummy_span() -> Self {
+        Self::dummy_file_span(FileId::DUMMY)
     }
 
     pub fn dummy_file_span(file: FileId) -> Self {
-        Span {
-            file,
-            start: 0,
-            end: 0,
-            variant: SpanVariant::Parser,
-        }
+        Self::new(file, 0, 0, SpanVariant::Parser)
     }
 
     pub fn variant(self, variant: SpanVariant) -> Self {
-        Span {
-            file: self.file,
-            start: self.start,
-            end: self.end,
-            variant,
-        }
+        Span { variant, ..self }
     }
 
-    pub fn to_lsp(
-        self,
-        files: &Files,
-    ) -> Option<(VersionedTextDocumentIdentifier, lsp_types::Range)> {
+    pub fn to_lsp(self, files: &Files) -> Option<(VersionedTextDocumentIdentifier, Range)> {
         let file = files.get(self.file).unwrap();
-        let char_span = file.char_span(self);
-
-        let mut start_line = 0;
-        let mut start_offset = 0;
-        let mut end_line = 0;
-        let mut end_offset = 0;
-
-        for (i, c) in file.source.chars().enumerate() {
-            if i == char_span.end {
-                break;
+        let mut chars = file.source.char_indices().peekable();
+        let mut pos = Position::default();
+        // advance to each boundary independently, including empty spans at EOF
+        let mut advance_to = |offset| {
+            while let Some((_, c)) = chars.next_if(|(i, _)| *i < offset) {
+                if c == '\n' {
+                    pos.line += 1;
+                    pos.character = 0;
+                } else {
+                    pos.character += c.len_utf16() as u32;
+                }
             }
-            if i == char_span.start {
-                (start_line, start_offset) = (end_line, end_offset);
-            }
-
-            if c == '\n' {
-                end_line += 1;
-                end_offset = 0;
-            } else {
-                end_offset += 1;
-            }
-        }
-
-        let range = lsp_types::Range {
-            start: lsp_types::Position {
-                line: start_line,
-                character: start_offset,
-            },
-            end: lsp_types::Position {
-                line: end_line,
-                character: end_offset,
-            },
+            pos
         };
+        let range = Range::new(advance_to(self.start()), advance_to(self.end()));
         Some((file.path.to_lsp_identifier()?, range))
     }
 }
@@ -653,5 +659,33 @@ impl Label {
             label = label.with_message(msg);
         }
         label
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn span_at_maximum_offset() {
+        let end = Span::MAX_OFFSET;
+        let span = Span::new(FileId(1), end - 2, end, SpanVariant::VC);
+        assert_eq!((span.start(), span.end()), (end - 2, end));
+        assert_eq!(
+            span.last_byte(),
+            Some(Span::new(FileId(1), end - 1, end, SpanVariant::VC))
+        );
+        assert_eq!(
+            span.at_end(),
+            Span::new(FileId(1), end, end, SpanVariant::VC)
+        );
+        assert!(span.at_end().last_byte().is_none());
+    }
+
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    #[should_panic(expected = "exceeds maximum byte offset")]
+    fn span_rejects_offset_above_maximum() {
+        Span::new(FileId::DUMMY, 0, Span::MAX_OFFSET + 1, SpanVariant::Parser);
     }
 }

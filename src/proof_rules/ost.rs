@@ -8,20 +8,20 @@
 //! - `c`: the constant c from the theorem, must be a literal
 //! - `post`: the postcondition of the loop
 //!
-use std::{any::Any, fmt};
+use std::fmt;
 
 use crate::{
     ast::{
-        util::VariableCollector, visit::VisitorMut, BinOpKind, Block, DeclKind, Direction, Expr,
-        ExprBuilder, Files, Ident, ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol,
-        TyKind, UnOpKind,
+        BinOpKind, Block, DeclKind, Direction, Expr, ExprBuilder, Files, Ident, ProcSpec,
+        SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol, TyKind, util::VariableCollector,
+        visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
-    intrinsic::annotations::{tycheck_annotation_call, AnnotationDecl, AnnotationError, Calculus},
-    proof_rules::calculus::{ApproximationKind, CalculusType, FixpointKind},
+    intrinsic::annotations::{AnnotationDecl, AnnotationError, tycheck_annotation_call},
+    proof_rules::calculus::CalculusType,
     tyctx::TyCtx,
 };
 
@@ -84,51 +84,26 @@ impl Encoding for OSTAnnotation {
         _call_span: Span,
         args: &mut [Expr],
     ) -> Result<(), ResolveError> {
-        let [inv, past_inv, c, post] = mut_four_args(args);
+        let [inv, past_inv, c, post] = args else {
+            unreachable!()
+        };
         resolve.visit_expr(inv)?;
         resolve.visit_expr(past_inv)?;
         resolve.visit_expr(c)?;
         resolve.visit_expr(post)
     }
 
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        if let Some(c) = calculus {
-            if !matches!(c.calculus_type, CalculusType::Wp | CalculusType::Ert) {
-                return ApproximationKind::UNKNOWN;
-            }
-        }
-        match (fixpoint_kind, inner_approximation_kind) {
-            (FixpointKind::Least, ApproximationKind::EXACT) => ApproximationKind::UNDER,
-            _ => ApproximationKind::UNKNOWN,
-        }
-    }
-
-    fn default_fixpoint_kind(&self, _direction: Direction, _args: &[Expr]) -> FixpointKind {
-        FixpointKind::Least
-    }
-
     fn transform(
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
-        if !matches!(&inner_stmt.node, StmtKind::While(_, _)) {
-            return Err(AnnotationError::NotOnWhile {
-                span: enc_env.call_span,
-                annotation_name: self.name(),
-                annotated: Box::new(inner_stmt.clone()),
-            });
-        }
-
-        let [invariant, iteration_bound, difference_bound, post] = four_args(args);
-        let encoding = OstEncoding::new(tcx, &enc_env, inner_stmt, args);
+        let [invariant, iteration_bound, difference_bound, post] = args else {
+            unreachable!()
+        };
+        let encoding = OstEncoding::new(tcx, &enc_env, loop_stmt, args);
         let invariant_variables: Vec<Ident> = VariableCollector::from_expr(invariant)
             .used_variables
             .into_iter()
@@ -154,32 +129,29 @@ impl Encoding for OSTAnnotation {
         let subinvariant = encoding.encode_subinvariant(invariant, initial_invariant, post);
         let block = encoding.encode_call(&subinvariant);
 
-        Ok(GeneratedEncoding {
+        Ok(enc_env.with_obligations(
+            Direction::Down,
+            &[CalculusType::Wp, CalculusType::Ert],
             block,
-            decls: Some(vec![
+            vec![
                 iteration_bound_finite,
                 expected_iterations,
                 difference_bounded,
                 invariant_finite,
                 subinvariant,
-            ]),
-            diagnostics: vec![],
-        })
+            ],
+        ))
     }
 
-    fn is_terminator(&self) -> bool {
+    fn must_be_last(&self) -> bool {
         true
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
     }
 }
 
 struct OstEncoding<'a> {
     tcx: &'a TyCtx,
     env: &'a EncodingEnvironment,
-    loop_stmt: &'a Stmt,
+    loop_stmt: WhileLoop<'a>,
     modified_variables: Vec<Ident>,
     procedure_inputs: Vec<Ident>,
     call_inputs: Vec<Ident>,
@@ -190,10 +162,10 @@ impl<'a> OstEncoding<'a> {
     fn new(
         tcx: &'a TyCtx,
         env: &'a EncodingEnvironment,
-        loop_stmt: &'a Stmt,
+        loop_stmt: WhileLoop<'a>,
         args: &[Expr],
     ) -> Self {
-        let mut variables = VariableCollector::from_stmt(loop_stmt);
+        let mut variables = loop_stmt.variables();
         for arg in args {
             variables.add_expr(arg);
         }
@@ -234,7 +206,7 @@ impl<'a> OstEncoding<'a> {
 
     fn iteration_body(&self, next_iteration: Vec<Stmt>) -> Block {
         let mut body = self.initialization.clone();
-        body.push(encode_iter(self.env, self.loop_stmt, next_iteration).unwrap());
+        body.push(self.loop_stmt.iteration(self.env.stmt_span, next_iteration));
         Spanned::new(self.env.call_span, body)
     }
 
@@ -242,15 +214,9 @@ impl<'a> OstEncoding<'a> {
     fn encode_finiteness(&self, name: &str, expression: &Expr, variables: Vec<Ident>) -> DeclKind {
         let span = self.env.call_span;
         let builder = ExprBuilder::new(span);
-        let condition = builder.unary(
-            UnOpKind::Embed,
-            Some(self.tcx.spec_ty().clone()),
-            builder.binary(
-                BinOpKind::Lt,
-                Some(TyKind::Bool),
-                expression.clone(),
-                builder.top_lit(self.tcx.spec_ty()),
-            ),
+        let condition = builder.embed(
+            self.tcx.spec_ty().clone(),
+            builder.lt(expression.clone(), builder.top_lit(self.tcx.spec_ty())),
         );
         generate_proc(
             span,
@@ -279,7 +245,7 @@ impl<'a> OstEncoding<'a> {
         let builder = ExprBuilder::new(span);
         let mut next_iteration = vec![Spanned::new(
             span,
-            StmtKind::Tick(builder.cast(TyKind::EUReal, builder.uint(1))),
+            StmtKind::Tick(builder.one_lit(&TyKind::EUReal)),
         )];
         next_iteration.extend(hey_const(span, invariant, Direction::Up, self.tcx));
         generate_proc(
@@ -290,7 +256,7 @@ impl<'a> OstEncoding<'a> {
                 outputs: params_from_idents(self.modified_variables.clone(), self.tcx),
                 spec: vec![
                     ProcSpec::Requires(initial_invariant),
-                    ProcSpec::Ensures(builder.cast(TyKind::EUReal, builder.uint(0))),
+                    ProcSpec::Ensures(builder.zero_lit(&TyKind::EUReal)),
                 ],
                 body: self.iteration_body(next_iteration),
                 direction: Direction::Up,
@@ -311,12 +277,7 @@ impl<'a> OstEncoding<'a> {
         let builder = ExprBuilder::new(span);
         let difference = builder.ite(
             Some(TyKind::EUReal),
-            builder.binary(
-                BinOpKind::Le,
-                Some(TyKind::Bool),
-                initial_invariant.clone(),
-                invariant.clone(),
-            ),
+            builder.le(initial_invariant.clone(), invariant.clone()),
             builder.binary(
                 BinOpKind::Sub,
                 Some(TyKind::EUReal),
@@ -382,7 +343,7 @@ impl<'a> OstEncoding<'a> {
             subinvariant.name(),
             self.call_inputs
                 .iter()
-                .map(|ident| ident_to_expr(self.tcx, span, *ident)),
+                .map(|ident| builder.var(*ident, self.tcx)),
             self.tcx,
         );
         Spanned::new(

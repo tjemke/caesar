@@ -14,8 +14,8 @@ use tracing::{info_span, instrument, trace};
 
 use crate::{
     ast::{
-        visit::VisitorMut, Block, DeclKind, Diagnostic, Direction, ExprBuilder, FileId, Files,
-        SourceFilePath, Span, StoredFile, TyKind,
+        Block, DeclKind, DeclRef, Diagnostic, Direction, ExprBuilder, FileId, Files, ProcDecl,
+        SourceFilePath, Span, StoredFile, TyKind, visit::VisitorMut,
     },
     depgraph::DepGraph,
     driver::{
@@ -30,13 +30,16 @@ use crate::{
         resolve::Resolve,
         tycheck::Tycheck,
     },
-    intrinsic::{annotations::init_calculi, distributions::init_distributions, list::init_lists},
+    intrinsic::{
+        annotations::init_calculi, distributions::init_distributions, list::init_lists,
+        pow::init_pow,
+    },
     mc,
     pretty::{Doc, SimplePretty},
     procs::monotonicity::MonotonicityVisitor,
     proof_rules::{
-        calculus::{find_recursive_procs, CalculusVisitor},
-        init_encodings, EncodingVisitor,
+        calculus::{CalculusVisitor, ProcSoundness, find_recursive_procs},
+        encode_body, init_encodings,
     },
     resource_limits::LimitsRef,
     servers::Server,
@@ -205,25 +208,46 @@ impl Module {
         Ok(())
     }
 
-    /// Apply encodings to each source unit. Returns a reference to newly
-    /// generated source units, if there were any.
-    ///
-    /// This might generate new source units, which will be added to this
-    /// module and registered with the server.
+    /// Keep each procedure together with the premises of its loop summaries.
     pub fn apply_encodings(
-        &mut self,
-        tcx: &mut TyCtx,
+        self,
+        tcx: &TyCtx,
         server: &mut dyn Server,
-    ) -> Result<&mut [Item<SourceUnit>], CaesarError> {
-        let mut new_units = vec![];
-        for source_unit in &mut self.items {
-            let unit_extras = source_unit.enter_mut().apply_encodings(tcx, server)?;
-            new_units.extend(unit_extras);
+    ) -> Result<EncodedModule, CaesarError> {
+        let mut items = Vec::with_capacity(self.items.len());
+        for mut source in self.items {
+            let encoding = match &mut *source.enter_mut() {
+                SourceUnit::Decl(DeclKind::ProcDecl(decl)) => {
+                    let proc = decl.borrow();
+                    let mut body = proc.body.borrow_mut();
+                    body.as_mut()
+                        .map(|b| encode_body(tcx, Some(&proc), b))
+                        .transpose()?
+                }
+                SourceUnit::Raw(block) => Some(encode_body(tcx, None, block)?),
+                _ => None,
+            };
+            let mut obligations = vec![];
+            let soundness = if let Some(encoding) = encoding {
+                for diagnostic in encoding.diagnostics {
+                    server.add_or_throw_diagnostic(diagnostic)?;
+                }
+                for decl in encoding.obligations {
+                    let mut check = SourceUnit::from_generated_decl(decl, source.name().span());
+                    server.register_source_unit(&mut check)?;
+                    obligations.push(check);
+                }
+                Some(encoding.soundness)
+            } else {
+                None
+            };
+            items.push(EncodedUnit {
+                source,
+                obligations,
+                soundness,
+            });
         }
-        for source_unit in &mut new_units {
-            server.register_source_unit(source_unit)?;
-        }
-        Ok(self.extend(new_units))
+        Ok(EncodedModule { items })
     }
 
     /// Explain high-level verification conditions.
@@ -257,7 +281,21 @@ impl Module {
         }
         Ok(())
     }
+}
 
+/// A source unit after loop encoding.
+/// Only procedures with bodies and raw blocks have a verification goal.
+pub struct EncodedUnit {
+    pub source: Item<SourceUnit>,
+    pub obligations: Vec<Item<SourceUnit>>,
+    pub soundness: Option<ProcSoundness>,
+}
+
+pub struct EncodedModule {
+    pub items: Vec<EncodedUnit>,
+}
+
+impl EncodedModule {
     /// Generate a dependency graph for this module. This is used to determine
     /// which declarations are needed for the SMT translation later.
     ///
@@ -268,24 +306,25 @@ impl Module {
         opt_options: &FunctionEncodingOption,
     ) -> Result<DepGraph, CaesarError> {
         let mut depgraph = DepGraph::new(opt_options.axiom_instantiation());
-        for source_unit in &mut self.items {
-            source_unit.enter_mut().populate_depgraph(&mut depgraph)?;
+        for item in &mut self.items {
+            item.source.enter_mut().populate_depgraph(&mut depgraph)?;
+            for obligation in &mut item.obligations {
+                obligation.enter_mut().populate_depgraph(&mut depgraph)?;
+            }
         }
         Ok(depgraph)
     }
 }
 
-impl Display for Module {
-    fn fmt(&self, f: &mut Formatter) -> Result<(), std::fmt::Error> {
-        writeln!(
-            f,
-            "{}",
-            self.items
-                .iter()
-                .map(|item| item.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        )
+impl Display for EncodedModule {
+    fn fmt(&self, f: &mut Formatter) -> std::fmt::Result {
+        for item in &self.items {
+            writeln!(f, "{}", item.source)?;
+        }
+        for obligation in self.items.iter().flat_map(|item| &item.obligations) {
+            writeln!(f, "{obligation}")?;
+        }
+        Ok(())
     }
 }
 
@@ -297,6 +336,7 @@ pub fn init_tcx(files: &mut Files) -> TyCtx {
     init_encodings(files, &mut tcx);
     init_distributions(files, &mut tcx);
     init_lists(files, &mut tcx);
+    init_pow(&mut tcx);
     init_slicing(&mut tcx);
     tcx
 }
@@ -310,6 +350,16 @@ pub enum SourceUnit {
 }
 
 impl SourceUnit {
+    /// A procedure declaration with a body to verify.
+    pub fn proc_with_body(&self) -> Option<&DeclRef<ProcDecl>> {
+        match self {
+            Self::Decl(DeclKind::ProcDecl(proc)) if proc.borrow().body.borrow().is_some() => {
+                Some(proc)
+            }
+            _ => None,
+        }
+    }
+
     fn is_verification_target(&self) -> bool {
         matches!(
             self,
@@ -378,13 +428,13 @@ impl SourceUnit {
     /// Check procedures for monotonicity.
     #[instrument(skip(self))]
     fn check_monotonicity(&mut self) -> Result<(), Diagnostic> {
-        if let SourceUnit::Decl(decl_kind) = self {
-            if let DeclKind::ProcDecl(decl_ref) = decl_kind {
-                let mut visitor = MonotonicityVisitor::new(decl_ref.clone());
-                visitor
-                    .visit_decl(decl_kind)
-                    .map_err(|err| err.diagnostic())?;
-            }
+        if let SourceUnit::Decl(decl_kind) = self
+            && let DeclKind::ProcDecl(decl_ref) = decl_kind
+        {
+            let mut visitor = MonotonicityVisitor::new(decl_ref.clone());
+            visitor
+                .visit_decl(decl_kind)
+                .map_err(|err| err.diagnostic())?;
         }
         Ok(())
     }
@@ -439,26 +489,6 @@ impl SourceUnit {
         } else {
             Ok(None)
         }
-    }
-
-    /// Apply encodings given by annotations. This might generate new source
-    /// units for side conditions.
-    pub fn apply_encodings(
-        &mut self,
-        tcx: &mut TyCtx,
-        server: &mut dyn Server,
-    ) -> Result<Vec<Item<SourceUnit>>, CaesarError> {
-        let mut encoding_visitor = EncodingVisitor::new(tcx);
-        match self {
-            SourceUnit::Decl(decl) => encoding_visitor.visit_decl(decl),
-            SourceUnit::Raw(block) => encoding_visitor.visit_block(block),
-        }
-        .map_err(|ann_err| ann_err.diagnostic())?;
-        let (new_source_units, diagnostics) = encoding_visitor.finish();
-        for diagnostic in diagnostics {
-            server.add_or_throw_diagnostic(diagnostic)?;
-        }
-        Ok(new_source_units)
     }
 
     /// If this is a declaration, add the dependencies to the [DepGraph].

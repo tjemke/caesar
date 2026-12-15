@@ -2,15 +2,18 @@
 
 use std::fmt;
 
+use itertools::Itertools;
 use num::{BigInt, BigRational, BigUint, One, Zero};
+use smallvec::SmallVec;
 use z3rro::eureal::ConcreteEUReal;
 
 use crate::{
-    pretty::{parens_group, pretty_list, Doc, SimplePretty},
+    pretty::{Doc, SimplePretty, parens_group, pretty_list},
     tyctx::TyCtx,
+    util::{Shared, ThinSlice},
 };
 
-use super::{shared::Shared, DeclKind, DeclRef, Ident, Span, Spanned, Symbol, TyKind, VarDecl};
+use super::{DeclKind, DeclRef, Ident, Span, Spanned, Symbol, TyKind, VarDecl};
 
 /// A [`Shared`] reference to [`ExprData`]. Automatically clones when a mutable
 /// reference is taken.
@@ -23,13 +26,7 @@ impl Expr {
     /// overwrite the original location with the new expression. However, would
     /// cause an unnecessary clone of the underlying [`ExprData`].
     pub fn replace_with(&mut self, f: impl FnOnce(Expr) -> Expr) {
-        let default = || {
-            Shared::new(ExprData {
-                kind: ExprKind::Lit(Spanned::with_dummy_span(LitKind::Bool(false))),
-                ty: Some(TyKind::Bool),
-                span: Span::dummy_span(),
-            })
-        };
+        let default = || ExprBuilder::new(Span::dummy_span()).bool_lit(false);
         replace_with::replace_with(self, default, f)
     }
 }
@@ -63,11 +60,11 @@ pub enum ExprKind {
     Cast(Expr),
     /// A quantifier over some variables.
     Quant(QuantOp, Vec<QuantVar>, QuantAnn, Expr),
-    /// A substitution `Subst(var, subst, expr)` that replaces all occurrences
-    /// of `var` in `expr` with `subst`.
-    Subst(Ident, Expr, Expr),
+    /// A simultaneous substitution `expr[x -> e, ...]`.
+    /// Each right-hand side is evaluated in the enclosing scope.
+    Subst(SmallVec<[(Ident, Expr); 1]>, Expr),
     /// A value literal.
-    Lit(Lit),
+    Lit(LitKind),
 }
 
 impl Expr {
@@ -80,64 +77,182 @@ impl Expr {
             ExprKind::Binary(_, lhs, rhs) => vec![lhs, rhs],
             ExprKind::Unary(_, operand) => vec![operand],
             ExprKind::Cast(operand) => vec![operand],
-            ExprKind::Quant(_, _, _, expr) => vec![expr],
-            ExprKind::Subst(_, subst, expr) => vec![subst, expr],
+            ExprKind::Quant(_, _, ann, expr) => ann
+                .triggers
+                .iter()
+                .flat_map(Trigger::terms)
+                .chain(std::iter::once(expr))
+                .collect(),
+            ExprKind::Subst(substs, expr) => substs
+                .iter()
+                .map(|(_, value)| value)
+                .chain(std::iter::once(expr))
+                .collect(),
         }
     }
 }
 
 impl SimplePretty for Expr {
     fn pretty(&self) -> Doc {
+        self.pretty_in(ExprFormat::Explicit)
+    }
+}
+
+/// AST dumps and parser diagnostics keep grouping and casts explicit.
+/// In HeyVL, a surrounding type annotation or the other operand can supply a type.
+#[derive(Clone, Copy)]
+enum ExprFormat<'a> {
+    Explicit,
+    HeyVL(&'a TyCtx),
+    Inferred(&'a TyCtx),
+}
+
+impl Expr {
+    /// Print an expectation in HeyVL syntax.
+    pub fn pretty_heyvl(&self, tcx: &TyCtx) -> Doc {
+        self.pretty_in(ExprFormat::Inferred(tcx))
+    }
+
+    fn pretty_in(&self, format: ExprFormat) -> Doc {
+        use ExprFormat::*;
+        let compact = !matches!(format, Explicit);
+        let (typed, inferred) = match format {
+            Explicit => (Explicit, Explicit),
+            HeyVL(tcx) | Inferred(tcx) => (HeyVL(tcx), Inferred(tcx)),
+        };
+        let print = |expr: &Expr| expr.pretty_in(typed);
+        let operand = |expr: &Expr, style, parent: Option<BinOpKind>| {
+            let doc = expr.pretty_in(style);
+            if expr.needs_parens(style, parent) {
+                parens_group(doc)
+            } else {
+                doc
+            }
+        };
+        // one operand fixes the common type, e.g. cast(Int, 0) - 1
+        let unified = |rhs: &Expr| {
+            if matches!(format, Inferred(_)) && self.ty == Some(TyKind::EUReal) {
+                (inferred, inferred)
+            } else if matches!(rhs.kind, ExprKind::Cast(_))
+                || (rhs.ty == Some(TyKind::EUReal)
+                    && matches!(rhs.kind, ExprKind::Lit(LitKind::Frac(_))))
+            {
+                (typed, inferred)
+            } else {
+                (inferred, typed)
+            }
+        };
         let res = match &self.kind {
             ExprKind::Var(ident) => Doc::as_string(ident.name),
-            ExprKind::Call(ident, args) => {
-                Doc::as_string(ident.name).append(parens_group(pretty_list(args)))
-            }
-            ExprKind::Ite(cond, branch1, branch2) => {
-                Doc::text("ite").append(parens_group(pretty_list([cond, branch1, branch2])))
-            }
-            ExprKind::Binary(bin_op, lhs, rhs) => parens_group(
-                lhs.pretty()
-                    .append(Doc::space())
-                    .append(Doc::text(bin_op.node.as_str()))
-                    .append(Doc::space())
-                    .append(rhs.pretty()),
-            ),
-            ExprKind::Unary(un_op, operand) => match &un_op.node {
-                UnOpKind::Not | UnOpKind::Non => Doc::as_string(un_op.node.as_str())
-                    .append(Doc::space())
-                    .append(parens_group(operand.pretty())),
-                UnOpKind::Embed => Doc::text("?(")
-                    .append(Doc::group(operand.pretty()))
-                    .append(Doc::text(")")),
-                UnOpKind::Iverson => Doc::text("[")
-                    .append(Doc::group(operand.pretty()))
-                    .append(Doc::text("]")),
-                UnOpKind::Parens => parens_group(operand.pretty()),
-            },
-            ExprKind::Cast(operand) => Doc::text("cast").append(parens_group(
-                self.ty
-                    .as_ref()
-                    .unwrap()
-                    .pretty()
-                    .append(Doc::text(", "))
-                    .append(Doc::line_())
-                    .append(operand.pretty()),
+            ExprKind::Call(ident, args) => Doc::as_string(ident.name).append(parens_group(
+                pretty_list(args.iter().map(|arg| arg.pretty_in(inferred))),
             )),
-            ExprKind::Quant(quant_op, quant_vars, ann, expr) => Doc::text(quant_op.node.as_str())
-                .append(Doc::space())
-                .append(pretty_list(quant_vars))
-                .append(ann.pretty())
-                .append(Doc::text(". "))
-                .append(expr.pretty()),
-            ExprKind::Subst(var, subst, expr) => parens_group(expr.pretty())
-                .append(Doc::text("["))
-                .append(Doc::as_string(var.name))
-                .append(Doc::text(" -> ").append(subst.pretty()))
-                .append(Doc::text("]")),
-            ExprKind::Lit(lit) => lit.node.pretty(),
+            ExprKind::Ite(cond, a, b) => {
+                let (left, right) = unified(b);
+                Doc::text("ite").append(parens_group(pretty_list([
+                    print(cond),
+                    a.pretty_in(left),
+                    b.pretty_in(right),
+                ])))
+            }
+            ExprKind::Binary(op, lhs, rhs) => {
+                let (left, right) = match op.node {
+                    BinOpKind::Impl
+                    | BinOpKind::CoImpl
+                    | BinOpKind::Compare
+                    | BinOpKind::CoCompare => (typed, typed),
+                    BinOpKind::Div if self.ty == Some(TyKind::UReal) => (inferred, inferred),
+                    _ => unified(rhs),
+                };
+                let symbol = if compact {
+                    op.node.as_ascii()
+                } else {
+                    op.node.as_str()
+                };
+                let doc = operand(lhs, left, Some(op.node))
+                    .append(if compact { Doc::line() } else { Doc::space() })
+                    .append(symbol)
+                    .append(Doc::space())
+                    .append(operand(rhs, right, Some(op.node)));
+                if compact { doc } else { parens_group(doc) }
+            }
+            ExprKind::Unary(op, expr) => match op.node {
+                UnOpKind::Not | UnOpKind::Non => Doc::text(op.node.as_str())
+                    .append(if compact { "" } else { " " })
+                    .append(operand(expr, typed, None)),
+                UnOpKind::Embed => Doc::text("?(").append(print(expr)).append(")"),
+                UnOpKind::Iverson => Doc::text("[").append(print(expr)).append("]"),
+                UnOpKind::Parens if compact => expr.pretty_in(format),
+                UnOpKind::Parens => parens_group(print(expr)),
+            },
+            ExprKind::Cast(expr) if matches!(format, Inferred(_)) => expr.pretty_in(inferred),
+            ExprKind::Cast(expr) => Doc::text("cast").append(parens_group(pretty_list([
+                self.ty.as_ref().unwrap().pretty(),
+                expr.pretty_in(inferred),
+            ]))),
+            ExprKind::Quant(op, vars, ann, body) => {
+                let vars = pretty_list(vars.iter().map(|var| {
+                    match (typed, var) {
+                        (HeyVL(tcx), QuantVar::Shadow(name)) => Doc::as_string(name.name)
+                            .append(": ")
+                            .append(tcx.var_ty(*name).pretty()),
+                        _ => var.pretty(),
+                    }
+                }));
+                Doc::text(op.node.as_str())
+                    .append(" ")
+                    .append(vars)
+                    .append(ann.pretty())
+                    .append(". ")
+                    .append(print(body))
+            }
+            ExprKind::Subst(substs, expr) => {
+                let substs = substs.iter().map(|(var, value)| {
+                    Doc::as_string(var.name).append(" -> ").append(print(value))
+                });
+                operand(expr, format, None)
+                    .append("[")
+                    .append(pretty_list(substs).nest(4))
+                    .append("]")
+            }
+            ExprKind::Lit(LitKind::Infinity) if compact => Doc::text("\\infty"),
+            ExprKind::Lit(LitKind::Frac(value)) if compact => {
+                let doc = Doc::as_string(value.reduced());
+                if matches!(format, HeyVL(_)) && self.ty == Some(TyKind::EUReal) {
+                    Doc::text("cast(EUReal, ").append(doc).append(")")
+                } else {
+                    doc
+                }
+            }
+            ExprKind::Lit(lit) => lit.pretty(),
         };
-        Doc::group(res)
+        res.group()
+    }
+
+    fn needs_parens(&self, format: ExprFormat, parent: Option<BinOpKind>) -> bool {
+        if matches!(format, ExprFormat::Explicit) {
+            return parent.is_none();
+        }
+        match &self.kind {
+            ExprKind::Cast(inner) if matches!(format, ExprFormat::Inferred(_)) => {
+                inner.needs_parens(format, parent)
+            }
+            ExprKind::Quant(..) => true,
+            ExprKind::Binary(op, ..) => parent.is_none_or(|outer| op.node.needs_parens_in(outer)),
+            // fractions are parsed as divisions
+            ExprKind::Lit(LitKind::Frac(value)) => {
+                !value.is_integer()
+                    && parent.is_none_or(|outer| BinOpKind::Div.needs_parens_in(outer))
+            }
+            ExprKind::Unary(op, inner) if op.node == UnOpKind::Parens => {
+                inner.needs_parens(format, parent)
+            }
+            ExprKind::Unary(op, _) => {
+                parent.is_none()
+                    && matches!(op.node, UnOpKind::Not | UnOpKind::Non | UnOpKind::Embed)
+            }
+            _ => false,
+        }
     }
 }
 
@@ -186,6 +301,35 @@ pub enum BinOpKind {
 }
 
 impl BinOpKind {
+    pub fn is_associative(self) -> bool {
+        use BinOpKind::*;
+        matches!(self, Add | Mul | And | Or | Inf | Sup)
+    }
+
+    fn as_ascii(self) -> &'static str {
+        match self {
+            Self::Inf => "\\cap",
+            Self::Sup => "\\cup",
+            Self::Impl => "==>",
+            Self::CoImpl => "<==",
+            _ => self.as_str(),
+        }
+    }
+
+    fn needs_parens_in(self, outer: Self) -> bool {
+        use BinOpKind::*;
+        // omit parentheses only when both grammars agree on the grouping
+        match (self, outer) {
+            _ if self == outer && self.is_associative() => false,
+            (Mul | Div | Mod, _) => matches!(outer, Mul | Div | Mod),
+            (Add | Sub, _) => matches!(outer, Mul | Div | Mod | Add | Sub),
+            (Inf | Sup, Eq | Ne | Lt | Le | Gt | Ge | And | Or)
+            | (Eq | Ne | Lt | Le | Gt | Ge, And | Or)
+            | (And, Or) => false,
+            _ => true,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Add => "+",
@@ -268,21 +412,18 @@ impl QuantOpKind {
     }
 }
 
-/// There are two ways to quantify over a variable: Either by reusing an existing
-/// declaration ("shadowing"), or by creating a completely new variable declaration.
-///
-/// Shadowing does not require a type annotation, but a new declaration does.
-///
-/// Users of the syntax are required to always create new declarations, but
-/// verification condition generation makes extensive use of shadowing.
+/// A variable quantified by `inf`, `sup`, `forall`, or `exists`.
+/// In both cases the quantifier binds the free occurrences of [`Self::name`] in its body and triggers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QuantVar {
+    /// Use an existing declaration, as `havoc x` does when it generates `inf x. Q` for the postexpectation `Q`.
     Shadow(Ident),
+    /// Introduce a new declaration with an explicit type, as in the source expression `inf x: UInt. Q`.
     Fresh(DeclRef<VarDecl>),
 }
 
 impl QuantVar {
-    /// Get the name of this quantified variable, whether it is shadowing or not.
+    /// The identifier whose occurrences this quantifier binds.
     pub fn name(&self) -> Ident {
         match self {
             QuantVar::Shadow(ident) => *ident,
@@ -306,17 +447,12 @@ impl SimplePretty for QuantVar {
     }
 }
 
-/// Annotations on quantifiers. Right now, that's just (optional) triggers.
+/// Annotations on quantifiers.
 #[derive(Debug, Clone, Default)]
 pub struct QuantAnn {
-    pub triggers: Vec<Trigger>,
-}
-
-impl QuantAnn {
-    /// Add the annotations from `other` to `self`.
-    pub fn add(&mut self, other: Self) {
-        self.triggers.extend(other.triggers);
-    }
+    pub triggers: ThinSlice<Trigger>,
+    /// Keep MBQI enabled for Boolean quantifiers generated from quantitative bounds.
+    pub mbqi: bool,
 }
 
 impl SimplePretty for QuantAnn {
@@ -361,11 +497,9 @@ impl Trigger {
 
 impl SimplePretty for Trigger {
     fn pretty(&self) -> Doc {
-        pretty_list(self.terms.iter())
+        pretty_list(self.terms.iter().map(SimplePretty::pretty))
     }
 }
-
-pub type Lit = Spanned<LitKind>;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum LitKind {
@@ -444,12 +578,7 @@ impl ExprBuilder {
     }
 
     pub fn var(&self, ident: Ident, tcx: &TyCtx) -> Expr {
-        let decl = tcx.get(ident).unwrap();
-        let ty = match decl.as_ref() {
-            DeclKind::VarDecl(var_decl) => var_decl.borrow().ty.clone(),
-            _ => panic!("expected variable declaration"),
-        };
-        self.var_ty(ident, ty)
+        self.var_ty(ident, tcx.var_ty(ident))
     }
 
     pub fn var_ty(&self, ident: Ident, ty: TyKind) -> Expr {
@@ -498,6 +627,47 @@ impl ExprBuilder {
         })
     }
 
+    pub fn and(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::And, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn or(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Or, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn implies(&self, lhs: Expr, rhs: Expr) -> Expr {
+        debug_assert_eq!(lhs.ty, rhs.ty);
+        self.binary(BinOpKind::Impl, lhs.ty.clone(), lhs, rhs)
+    }
+
+    pub fn eq(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Eq, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn lt(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Lt, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn le(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Le, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn gt(&self, lhs: Expr, rhs: Expr) -> Expr {
+        self.binary(BinOpKind::Gt, Some(TyKind::Bool), lhs, rhs)
+    }
+
+    pub fn not(&self, operand: Expr) -> Expr {
+        self.unary(UnOpKind::Not, operand.ty.clone(), operand)
+    }
+
+    pub fn embed(&self, ty: TyKind, operand: Expr) -> Expr {
+        self.unary(UnOpKind::Embed, Some(ty), operand)
+    }
+
+    pub fn iverson(&self, operand: Expr) -> Expr {
+        self.unary(UnOpKind::Iverson, Some(TyKind::EUReal), operand)
+    }
+
     pub fn cast(&self, ty: TyKind, operand: Expr) -> Expr {
         let cast_not_needed = operand
             .ty
@@ -519,24 +689,37 @@ impl ExprBuilder {
         idents: impl IntoIterator<Item = Ident>,
         operand: Expr,
     ) -> Expr {
-        let quant_vars = idents.into_iter().map(QuantVar::Shadow).collect();
+        let vars = idents.into_iter().map(QuantVar::Shadow).collect();
+        self.quant_with_ann(kind, vars, QuantAnn::default(), operand)
+    }
+
+    /// Quantify an expression with the given bindings and annotations.
+    pub fn quant_with_ann(
+        &self,
+        kind: QuantOpKind,
+        vars: Vec<QuantVar>,
+        ann: QuantAnn,
+        operand: Expr,
+    ) -> Expr {
         let ty = operand.ty.clone();
-        let ann = QuantAnn::default();
         Shared::new(ExprData {
-            kind: ExprKind::Quant(Spanned::new(self.span, kind), quant_vars, ann, operand),
+            kind: ExprKind::Quant(Spanned::new(self.span, kind), vars, ann, operand),
             ty,
             span: self.span,
         })
     }
 
-    pub fn subst(&self, expr: Expr, iter: impl IntoIterator<Item = (Ident, Expr)>) -> Expr {
-        iter.into_iter().fold(expr, |acc, (lhs, rhs)| {
-            let ty = acc.ty.clone();
-            Shared::new(ExprData {
-                kind: ExprKind::Subst(lhs, rhs, acc),
-                ty,
-                span: self.span,
-            })
+    /// Apply a simultaneous substitution with distinct left-hand sides.
+    pub fn subst(&self, expr: Expr, substs: impl IntoIterator<Item = (Ident, Expr)>) -> Expr {
+        let substs: SmallVec<_> = substs.into_iter().collect();
+        if substs.is_empty() {
+            return expr;
+        }
+        debug_assert!(substs.iter().map(|(var, _)| var).all_unique());
+        Shared::new(ExprData {
+            ty: expr.ty.clone(),
+            kind: ExprKind::Subst(substs, expr),
+            span: self.span,
         })
     }
 
@@ -552,7 +735,7 @@ impl ExprBuilder {
     pub fn literal(&self, lit: LitKind, tcx: &TyCtx) -> Expr {
         let ty = Some(tcx.lit_ty(&lit));
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(self.span, lit)),
+            kind: ExprKind::Lit(lit),
             ty,
             span: self.span,
         })
@@ -560,16 +743,19 @@ impl ExprBuilder {
 
     pub fn bool_lit(&self, value: bool) -> Expr {
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(self.span, LitKind::Bool(value))),
+            kind: ExprKind::Lit(LitKind::Bool(value)),
             ty: Some(TyKind::Bool),
             span: self.span,
         })
     }
 
     pub fn uint(&self, value: u128) -> Expr {
-        let lit = LitKind::UInt(value.into());
+        self.big_uint(value.into())
+    }
+
+    pub fn big_uint(&self, value: BigUint) -> Expr {
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(self.span, lit)),
+            kind: ExprKind::Lit(LitKind::UInt(value)),
             ty: Some(TyKind::UInt),
             span: self.span,
         })
@@ -624,7 +810,7 @@ impl ExprBuilder {
             TyKind::Real => self.cast(
                 TyKind::Real,
                 Shared::new(ExprData {
-                    kind: ExprKind::Lit(Spanned::new(self.span, LitKind::Frac(BigRational::one()))),
+                    kind: ExprKind::Lit(LitKind::Frac(BigRational::one())),
                     ty: Some(TyKind::Real),
                     span: self.span,
                 }),
@@ -635,7 +821,7 @@ impl ExprBuilder {
 
     pub fn infinity_lit(&self) -> Expr {
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(self.span, LitKind::Infinity)),
+            kind: ExprKind::Lit(LitKind::Infinity),
             ty: Some(TyKind::EUReal),
             span: self.span,
         })
@@ -643,7 +829,7 @@ impl ExprBuilder {
 
     pub fn frac_lit(&self, value: BigRational) -> Expr {
         Shared::new(ExprData {
-            kind: ExprKind::Lit(Spanned::new(self.span, LitKind::Frac(value))),
+            kind: ExprKind::Lit(LitKind::Frac(value)),
             ty: Some(TyKind::EUReal),
             span: self.span,
         })
@@ -653,6 +839,17 @@ impl ExprBuilder {
 #[cfg(test)]
 mod test {
     use crate::{ast::FileId, front::parser, pretty::pretty_string};
+
+    #[test]
+    fn quantifier_children_include_trigger_terms() {
+        let expr = parser::parse_expr(
+            FileId::DUMMY,
+            "forall x: UInt @trigger(f(x), g(x)) @trigger(h(x)). true",
+        )
+        .unwrap();
+        let children: Vec<_> = expr.children().into_iter().map(pretty_string).collect();
+        assert_eq!(children, ["f(x)", "g(x)", "h(x)", "true"]);
+    }
 
     #[test]
     fn format_expr() {

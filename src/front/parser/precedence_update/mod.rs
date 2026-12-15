@@ -21,21 +21,21 @@ pub(super) fn parse_old_decls(
     let parser = grammar_old::DeclsParser::new();
     parser
         .parse(file_id, source)
-        .map_err(|err| super::ParseError::from_lalrpop_parse_error(file_id, err))
+        .map_err(|err| super::ParseError::from_lalrpop_parse_error(file_id, source, err))
 }
 
 pub(super) fn parse_old_block(file_id: FileId, source: &str) -> Result<Block, super::ParseError> {
     let parser = grammar_old::SpannedStmtsParser::new();
     parser
         .parse(file_id, source)
-        .map_err(|err| super::ParseError::from_lalrpop_parse_error(file_id, err))
+        .map_err(|err| super::ParseError::from_lalrpop_parse_error(file_id, source, err))
 }
 
 pub(super) fn parse_old_decl(file_id: FileId, source: &str) -> Result<DeclKind, super::ParseError> {
     let parser = grammar_old::DeclParser::new();
     parser
         .parse(file_id, source)
-        .map_err(|err| super::ParseError::from_lalrpop_parse_error(file_id, err))
+        .map_err(|err| super::ParseError::from_lalrpop_parse_error(file_id, source, err))
 }
 
 #[derive(Debug, Clone)]
@@ -129,7 +129,7 @@ pub(super) fn parse_old_expr(file_id: FileId, source: &str) -> Result<Expr, supe
     let parser = grammar_old::ExprParser::new();
     parser
         .parse(file_id, source)
-        .map_err(|err| super::ParseError::from_lalrpop_parse_error(file_id, err))
+        .map_err(|err| super::ParseError::from_lalrpop_parse_error(file_id, source, err))
 }
 
 #[cfg(test)]
@@ -316,7 +316,7 @@ fn check_expr_mismatch(new_expr: &Expr, old_expr: &Expr) -> Result<(), SubexprMi
                 return Err(mismatch());
             }
 
-            if is_associative_binop(new_op.node) {
+            if new_op.node.is_associative() {
                 let mut new_terms = Vec::new();
                 let mut old_terms = Vec::new();
                 collect_associative_terms(new_expr, new_op.node, &mut new_terms);
@@ -367,11 +367,13 @@ fn check_expr_mismatch(new_expr: &Expr, old_expr: &Expr) -> Result<(), SubexprMi
             check_expr_mismatch(new_inner, old_inner)?;
             Err(mismatch())
         }
-        (
-            ExprKind::Subst(new_ident, new_by, new_inner),
-            ExprKind::Subst(old_ident, old_by, old_inner),
-        ) if new_ident == old_ident => {
-            check_expr_mismatch(new_by, old_by)?;
+        (ExprKind::Subst(new_substs, new_inner), ExprKind::Subst(old_substs, old_inner)) => {
+            // both grammars read the same substitution variables
+            assert_eq!(new_substs.len(), old_substs.len());
+            for ((new_ident, new_by), (old_ident, old_by)) in new_substs.iter().zip(old_substs) {
+                assert_eq!(new_ident, old_ident);
+                check_expr_mismatch(new_by, old_by)?;
+            }
             check_expr_mismatch(new_inner, old_inner)?;
             Err(mismatch())
         }
@@ -415,7 +417,7 @@ fn write_expr_fingerprint(expr: &Expr, out: &mut String) {
             write_expr_fingerprint(rhs, out);
             out.push(')');
         }
-        ExprKind::Binary(op, _, _) if is_associative_binop(op.node) => {
+        ExprKind::Binary(op, _, _) if op.node.is_associative() => {
             let _ = write!(out, "assoc({:?})[", op.node);
             let mut terms = Vec::new();
             collect_associative_terms(expr, op.node, &mut terms);
@@ -456,7 +458,7 @@ fn write_expr_fingerprint(expr: &Expr, out: &mut String) {
                 }
             }
             out.push_str("]{");
-            for trigger in &ann.triggers {
+            for trigger in ann.triggers.iter() {
                 out.push('[');
                 for term in trigger.terms() {
                     write_expr_fingerprint(term, out);
@@ -467,15 +469,19 @@ fn write_expr_fingerprint(expr: &Expr, out: &mut String) {
             out.push('}');
             write_expr_fingerprint(expr, out);
         }
-        ExprKind::Subst(ident, by, expr) => {
-            let _ = write!(out, "subst({})(", ident.name);
-            write_expr_fingerprint(by, out);
-            out.push(',');
+        ExprKind::Subst(substs, expr) => {
+            out.push_str("subst[");
+            for (ident, value) in substs {
+                let _ = write!(out, "{}=", ident.name);
+                write_expr_fingerprint(value, out);
+                out.push(';');
+            }
+            out.push_str("](");
             write_expr_fingerprint(expr, out);
             out.push(')');
         }
         ExprKind::Lit(lit) => {
-            let _ = write!(out, "lit({:?})", lit.node);
+            let _ = write!(out, "lit({lit:?})");
         }
     }
 }
@@ -488,18 +494,6 @@ fn collect_associative_terms<'a>(expr: &'a Expr, op: BinOpKind, out: &mut Vec<&'
         }
         _ => out.push(expr),
     }
-}
-
-fn is_associative_binop(op: BinOpKind) -> bool {
-    matches!(
-        op,
-        BinOpKind::Add
-            | BinOpKind::Mul
-            | BinOpKind::And
-            | BinOpKind::Or
-            | BinOpKind::Inf
-            | BinOpKind::Sup
-    )
 }
 
 fn quant_vars_compatible(new_vars: &[QuantVar], old_vars: &[QuantVar]) -> bool {

@@ -1,31 +1,19 @@
-use std::{
-    ops::{Deref, DerefMut},
-    process::ExitCode,
-    sync::Arc,
-    time::Instant,
-};
+use std::{ops::DerefMut, process::ExitCode, sync::Arc, time::Instant};
 
 use ariadne::ReportKind;
 use indexmap::IndexMap;
-use itertools::Itertools;
-use z3rro::{prover::ProveResult, util::ReasonUnknown};
 
 use crate::{
-    ast::{
-        BinOpKind, DeclKind, Diagnostic, Direction, ExprBuilder, FileId, Ident, Label, ProcDecl,
-        Span, TyKind,
-    },
+    ast::{Diagnostic, Direction, ExprBuilder, FileId, Ident, Label, ProcDecl, Span, TyKind},
     driver::{
         commands::{mk_cli_server, print_timings, verify::VerifyCommand},
-        core_verify::{lower_core_verify_task, CoreVerifyTask},
-        error::{finalize_caesar_result, CaesarError},
-        front::{parse_and_tycheck, SourceUnit},
-        item::Item,
-        quant_proof::{lower_quant_prove_task, QuantVcProveTask},
-        smt_proof::run_smt_prove_task,
+        core_verify::{CoreVerifyTask, lower_core_verify_task},
+        error::{CaesarError, finalize_caesar_result},
+        front::parse_and_tycheck,
+        quant_proof::{QuantVcProveTask, lower_quant_prove_task},
+        smt_proof::{VerificationGoal, run_smt_prove_task},
     },
-    proof_rules::calculus::ProcSoundness,
-    resource_limits::{LimitError, LimitsRef},
+    resource_limits::LimitsRef,
     servers::SharedServer,
 };
 
@@ -69,57 +57,41 @@ async fn verify_entailment(
 
     // Desugar encodings from source units. They might generate new source
     // units (for side conditions).
-    let new_source_units = module.apply_encodings(&mut tcx, server)?;
-    if !new_source_units.is_empty() {
-        let first_generated_span = new_source_units[0].enter_mut().diagnostic_span();
-        server.add_diagnostic(
-            Diagnostic::new(ariadne::ReportKind::Error, first_generated_span).with_label(
-                Label::new(first_generated_span).with_message(
+    let mut module = module.apply_encodings(&tcx, server)?;
+    if let Some(first) = module
+        .items
+        .iter()
+        .flat_map(|item| &item.obligations)
+        .next()
+    {
+        let first_generated_span = first.diagnostic_span();
+        return Err(
+            Diagnostic::new(ariadne::ReportKind::Error, first_generated_span)
+                .with_label(Label::new(first_generated_span).with_message(
                     "When checking entailment, generated extra procs are not supported",
-                ),
-            ),
-        )?;
+                ))
+                .into(),
+        );
     }
 
     // generate dependency graph
     let mut depgraph = module.generate_depgraph(&options.opt_options.function_encoding)?;
 
-    let mut proc_source_units: Vec<Item<SourceUnit>> = vec![];
-    let mut other_source_units: Vec<Item<SourceUnit>> = vec![];
-    for mut source_unit in module.items {
-        let is_entailment_proc = match source_unit.enter_mut().deref() {
-            SourceUnit::Decl(DeclKind::ProcDecl(decl_ref)) => {
-                decl_ref.borrow().body.borrow().is_some()
-            }
-            _ => false,
-        };
-        if is_entailment_proc {
-            proc_source_units.push(source_unit);
-        } else {
-            other_source_units.push(source_unit);
-        }
-    }
+    let mut procedures = module.items.into_iter().filter_map(|item| {
+        let proc = item.source.proc_with_body()?.clone();
+        Some((item.source, proc))
+    });
 
-    for mut source_unit_chunk in proc_source_units.into_iter().chunks(2).into_iter() {
-        let first = source_unit_chunk.next().unwrap();
+    let mut verified = true;
+    while let Some((first, first_proc)) = procedures.next() {
         let first_name = first.name().clone();
-        let second = source_unit_chunk.next().unwrap();
-        assert!(source_unit_chunk.next().is_none());
-
-        let params = if let (SourceUnit::Decl(first_decl), SourceUnit::Decl(second_decl)) =
-            (first.deref(), second.deref())
-        {
-            if let (DeclKind::ProcDecl(first_proc), DeclKind::ProcDecl(second_proc)) =
-                (first_decl, second_decl)
-            {
-                EntailmentParameterMapping::new(&first_proc.borrow(), &second_proc.borrow())
-                    .map_err(|e| e.diagnostic())?
-            } else {
-                unreachable!();
-            }
-        } else {
-            unreachable!();
-        };
+        let (second, second_proc) = procedures.next().ok_or_else(|| {
+            Diagnostic::new(ReportKind::Error, first_name.span())
+                .with_message("Entailment requires a coproc followed by a proc")
+                .with_label(Label::new(first_name.span()).with_message("missing second procedure"))
+        })?;
+        let params = EntailmentParameterMapping::new(&first_proc.borrow(), &second_proc.borrow())
+            .map_err(|e| e.diagnostic())?;
 
         let mut first_verify_unit = first
             .flat_map(|u| CoreVerifyTask::from_source_unit(u, &mut depgraph))
@@ -155,7 +127,7 @@ async fn verify_entailment(
 
         // Running the SMT prove task: translating to Z3, running the solver.
         let slice_vars = first_slice_stmts.extend(second_slice_stmts);
-        let result = run_smt_prove_task(
+        verified &= run_smt_prove_task(
             options,
             &limits_ref,
             &tcx,
@@ -164,20 +136,12 @@ async fn verify_entailment(
             server,
             slice_vars,
             vc_is_valid,
-            &ProcSoundness::default(),
-        )?;
-
-        // Handle reasons to stop the verifier.
-        match result {
-            ProveResult::Unknown(ReasonUnknown::Interrupted) => {
-                return Err(limits_ref.interrupted_error().into())
-            }
-            ProveResult::Unknown(ReasonUnknown::Timeout) => return Err(LimitError::Timeout.into()),
-            _ => {}
-        }
+            VerificationGoal::Entailment,
+        )?
+        .verified();
     }
 
-    Ok(true)
+    Ok(verified)
 }
 
 /// A mapping from one coproc's parameters to another proc's parameters.
@@ -240,9 +204,7 @@ impl EntailmentParameterMapping {
         assert_eq!(proc_task.direction, Direction::Down);
 
         let builder = ExprBuilder::new(Span::dummy_span());
-        let expr = builder.binary(
-            BinOpKind::Impl,
-            Some(coproc_task.expr.ty.clone().unwrap()),
+        let expr = builder.implies(
             coproc_task.expr,
             builder.subst(
                 proc_task.expr,

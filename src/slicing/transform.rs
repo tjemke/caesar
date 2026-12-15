@@ -16,14 +16,13 @@ use std::rc::Rc;
 use ariadne::ReportKind;
 use num::One;
 use replace_with::replace_with_or_abort;
-use tracing::{instrument, Level};
+use tracing::{Level, instrument};
 
 use crate::{
     ast::{
-        visit::{walk_proc, walk_stmt, VisitorMut},
-        BinOpKind, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Ident,
-        Label, ProcDecl, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol, TyKind, VarDecl,
-        VarKind,
+        DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Ident, Label,
+        ProcDecl, Span, SpanVariant, Spanned, Stmt, StmtKind, Symbol, TyKind, VarKind,
+        visit::{VisitorMut, walk_proc, walk_stmt},
     },
     intrinsic::annotations::AnnotationKind,
     proof_rules::negations::{DirectionError, DirectionTracker},
@@ -116,11 +115,10 @@ impl<'tcx> StmtSliceVisitor<'tcx> {
     /// [`SliceEffect`]. Returns the expression with the new slice variable.
     #[instrument(level = Level::TRACE, skip(self))]
     fn add_slice_stmt(&mut self, span: Span, effect: SliceEffect) -> Expr {
-        // create the new ident
-        let ident = Ident::with_dummy_span(Symbol::intern("slice_toggle"));
-        let ident = self
-            .tcx
-            .fresh_ident(ident, span.variant(SpanVariant::Slicing));
+        let slice_span = span.variant(SpanVariant::Slicing);
+        let ident =
+            self.tcx
+                .declare_fresh_var("slice_toggle", slice_span, TyKind::Bool, VarKind::Slice);
 
         let selection = self.selector.make_selection(effect);
         self.slice_stmts.stmts.push(SliceStmt {
@@ -129,19 +127,7 @@ impl<'tcx> StmtSliceVisitor<'tcx> {
             statement: span,
         });
 
-        // create the declaration
-        let span = span.variant(SpanVariant::Slicing);
-        self.tcx.declare(DeclKind::VarDecl(DeclRef::new(VarDecl {
-            name: ident,
-            ty: TyKind::Bool,
-            kind: VarKind::Slice,
-            span,
-            created_from: None,
-        })));
-
-        // return a variable expression with that new ident
-        let builder = ExprBuilder::new(span);
-        builder.var(ident, self.tcx)
+        ExprBuilder::new(slice_span).var(ident, self.tcx)
     }
 
     /// Wrap the given expression `expr` for the statement at `span` with
@@ -166,7 +152,7 @@ impl<'tcx> StmtSliceVisitor<'tcx> {
     /// [`SliceStmts`] to be used with the slice solver.
     pub fn finish(self) -> SliceStmts {
         let mut slice_vars = self.slice_stmts;
-        slice_vars.stmts.sort_by_key(|s| s.ident.span.start);
+        slice_vars.stmts.sort_by_key(|s| s.ident.span.start());
         slice_vars
     }
 }
@@ -301,7 +287,7 @@ impl<'tcx> VisitorMut for StmtSliceVisitor<'tcx> {
                 // discordant effects, but our current modeling doesn't allow
                 // this.
                 let effect = match &expr.kind {
-                    ExprKind::Lit(lit) => match lit.node.as_eureal() {
+                    ExprKind::Lit(lit) => match lit.as_eureal() {
                         Some(eureal) if eureal >= One::one() => self.extensive_effect(),
                         Some(eureal) if eureal <= One::one() => self.reductive_effect(),
                         _ => SliceEffect::Ambiguous,
@@ -357,12 +343,9 @@ impl<'tcx> VisitorMut for StmtSliceVisitor<'tcx> {
                 let rhs_slice_var = self.add_slice_stmt(rhs.span, effect);
 
                 // at least one of the two statements must always be enabled
-                self.slice_stmts.constraints.push(builder.binary(
-                    BinOpKind::Or,
-                    Some(TyKind::Bool),
-                    lhs_slice_var.clone(),
-                    rhs_slice_var.clone(),
-                ));
+                self.slice_stmts
+                    .constraints
+                    .push(builder.or(lhs_slice_var.clone(), rhs_slice_var.clone()));
 
                 lhs.node.insert(0, generate_slice_stmt(lhs_slice_var));
                 rhs.node.insert(0, generate_slice_stmt(rhs_slice_var));
@@ -406,12 +389,9 @@ impl<'tcx> VisitorMut for StmtSliceVisitor<'tcx> {
                 let rhs_slice_var = self.add_slice_stmt(rhs.span, effect);
 
                 // at least one of the two statements must always be enabled
-                self.slice_stmts.constraints.push(builder.binary(
-                    BinOpKind::Or,
-                    Some(TyKind::Bool),
-                    lhs_slice_var.clone(),
-                    rhs_slice_var.clone(),
-                ));
+                self.slice_stmts
+                    .constraints
+                    .push(builder.or(lhs_slice_var.clone(), rhs_slice_var.clone()));
 
                 lhs.node.insert(0, generate_slice_stmt(lhs_slice_var));
                 rhs.node.insert(0, generate_slice_stmt(rhs_slice_var));

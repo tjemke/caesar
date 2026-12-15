@@ -7,12 +7,13 @@ use ariadne::ReportKind;
 
 use crate::{
     ast::{
-        visit::{walk_domain, walk_expr, walk_proc_spec, walk_stmt, VisitorMut},
         DeclKind, DeclRef, Diagnostic, DomainDecl, DomainSpec, Expr, ExprKind, FuncDecl, Ident,
         Label, ProcDecl, Span, Stmt, StmtKind, Symbol, TyKind, VarDecl, VarKind,
+        visit::{VisitorMut, walk_domain, walk_expr, walk_proc_spec, walk_stmt},
     },
-    scope_map::{ScopeEntry, ScopeMap},
+    intrinsic::annotations::AnnotationKind,
     tyctx::TyCtx,
+    util::ScopeMap,
 };
 
 pub struct Resolve<'tcx> {
@@ -50,14 +51,23 @@ impl<'tcx> Resolve<'tcx> {
                 tracing::error!(ident=?ident, prev_ident=?prev_ident, "declaration failed because there was an existing declaration.");
                 return Err(ResolveError::AlreadyDefined(ident.span, prev_ident));
             }
+        } else if self.scope_map.depth() == 2 {
+            // depth 2 is for globals in this scope, depth 1 is for imports
+            self.tcx.declare_global(decl);
         } else {
-            if self.scope_map.depth() == 2 {
-                // depth 2 is for globals in this scope, depth 1 is for imports
-                self.tcx.add_global(ident);
-            }
             self.tcx.declare(decl);
         }
         Ok(())
+    }
+
+    /// Annotations have their own namespace, even when a parameter has the same name.
+    fn annotation(&self, ident: Ident) -> Result<AnnotationKind, ResolveError> {
+        self.scope_map
+            .find_map(&ident.name, |name| match self.tcx.get(*name).as_deref() {
+                Some(DeclKind::AnnotationDecl(annotation)) => Some(annotation.clone()),
+                _ => None,
+            })
+            .ok_or(ResolveError::NotFound(ident))
     }
 
     fn assert_declared(&self, ident: Ident) {
@@ -70,6 +80,8 @@ pub enum ResolveError {
     AlreadyDefined(Span, Ident),
     NotFound(Ident),
     NotIdent(Span),
+    ExpectedCalculus(Ident),
+    InvalidCast(Span),
 }
 
 impl ResolveError {
@@ -81,9 +93,17 @@ impl ResolveError {
             ResolveError::NotFound(ident) => Diagnostic::new(ReportKind::Error, ident.span)
                 .with_message(format!("Name `{ident}` is not declared"))
                 .with_label(Label::new(ident.span).with_message("not declared")),
+            ResolveError::ExpectedCalculus(ident) => Diagnostic::new(ReportKind::Error, ident.span)
+                .with_message(format!(
+                    "Expected a calculus annotation on the procedure, found `@{ident}`"
+                ))
+                .with_label(Label::new(ident.span).with_message("expected a calculus annotation")),
             ResolveError::NotIdent(span) => Diagnostic::new(ReportKind::Error, span)
                 .with_message("Expression must be an identifier")
                 .with_label(Label::new(span).with_message("found expression instead")),
+            ResolveError::InvalidCast(span) => Diagnostic::new(ReportKind::Error, span)
+                .with_message("Expected cast(T, expression) with a built-in type T")
+                .with_label(Label::new(span).with_message("invalid cast")),
         }
         .with_code(lsp_types::NumberOrString::String("resolve".to_owned()))
     }
@@ -92,6 +112,7 @@ impl ResolveError {
 impl<'tcx> VisitorMut for Resolve<'tcx> {
     type Err = ResolveError;
 
+    #[cfg(test)]
     fn visit_decls(&mut self, decls: &mut Vec<DeclKind>) -> Result<(), ResolveError> {
         // name resolution for declarations is not sequential: we first create
         // all name-ident mappings for all declarations, and then do the
@@ -130,11 +151,14 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
             }
 
             if let Some(ref mut calculus) = proc.calculus {
-                this.visit_ident(calculus)?;
+                let AnnotationKind::Calculus(annotation) = this.annotation(*calculus)? else {
+                    return Err(ResolveError::ExpectedCalculus(*calculus));
+                };
+                *calculus = annotation.name;
             }
 
             let mut body = proc.body.borrow_mut();
-            if let Some(ref mut block) = &mut *body {
+            if let Some(block) = &mut *body {
                 this.visit_block(block)?;
             }
 
@@ -177,7 +201,7 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
             }
             this.visit_ty(&mut func.output)?;
             let mut body = func.body.borrow_mut();
-            if let Some(ref mut body) = &mut *body {
+            if let Some(body) = &mut *body {
                 this.visit_expr(body)?;
             }
             Ok(())
@@ -189,47 +213,33 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
 
     fn visit_stmt(&mut self, s: &mut Stmt) -> Result<(), Self::Err> {
         match &mut s.node {
-            StmtKind::Seq(ref mut block) => self.with_subscope(|this| this.visit_stmts(block)),
-            StmtKind::Demonic(ref mut lhs, ref mut rhs) => {
+            StmtKind::Seq(block) => self.with_subscope(|this| this.visit_stmts(block)),
+            StmtKind::Demonic(lhs, rhs) => {
                 self.with_subscope(|this| this.visit_block(lhs))?;
                 self.with_subscope(|this| this.visit_block(rhs))
             }
-            StmtKind::Angelic(ref mut lhs, ref mut rhs) => {
+            StmtKind::Angelic(lhs, rhs) => {
                 self.with_subscope(|this| this.visit_block(lhs))?;
                 self.with_subscope(|this| this.visit_block(rhs))
             }
-            StmtKind::Additive(ref mut lhs, ref mut rhs) => {
+            StmtKind::Additive(lhs, rhs) => {
                 self.with_subscope(|this| this.visit_block(lhs))?;
                 self.with_subscope(|this| this.visit_block(rhs))
             }
-            StmtKind::If(ref mut cond, ref mut lhs, ref mut rhs) => {
+            StmtKind::If(cond, lhs, rhs) => {
                 self.visit_expr(cond)?;
                 self.with_subscope(|this| this.visit_block(lhs))?;
                 self.with_subscope(|this| this.visit_block(rhs))
             }
-            StmtKind::While(ref mut cond, ref mut block) => {
+            StmtKind::While(cond, block) => {
                 self.visit_expr(cond)?;
                 self.with_subscope(|this| this.visit_block(block))
             }
-            StmtKind::Annotation(_, ref mut ident, ref mut args, ref mut inner_stmt) => {
-                // Resolve the annotation ident to the declaration
-                // Here we only look through annotation declarations therefore other declarations do not shadow annotations
-                let intrin = self.scope_map.find_map(&ident.name, |entry| match entry {
-                    ScopeEntry::Value(v) => self.tcx.get(*v).and_then(|decl| match decl.as_ref() {
-                        DeclKind::AnnotationDecl(intrin) => Some(intrin.clone()),
-                        _ => None,
-                    }),
-                    ScopeEntry::Deleted => None,
-                });
-
-                match intrin {
-                    Some(intrin) => {
-                        *ident = intrin.name(); // Resolve to the declaration ident
-                        intrin.resolve(self, s.span, args)?;
-                        self.with_subscope(|this| this.visit_stmt(inner_stmt))
-                    }
-                    _ => Err(ResolveError::NotFound(*ident)),
-                }
+            StmtKind::Annotation(_, ident, args, inner_stmt) => {
+                let annotation = self.annotation(*ident)?;
+                *ident = annotation.name();
+                annotation.resolve(self, s.span, args)?;
+                self.with_subscope(|this| this.visit_stmt(inner_stmt))
             }
             StmtKind::Label(ident) => self.declare(DeclKind::LabelDecl(*ident)),
             _ => walk_stmt(self, s),
@@ -239,12 +249,12 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
     fn visit_ty(&mut self, ty: &mut TyKind) -> Result<(), Self::Err> {
         match ty {
             TyKind::Unresolved(ident) => {
-                if let Some(res) = resolve_builtin_ty(*ident) {
+                if let Some(res) = resolve_builtin_ty(**ident) {
                     *ty = res;
                     return Ok(());
                 }
                 self.visit_ident(ident)?;
-                let ident = *ident; // release the borrow on `ty`
+                let ident = **ident; // release the borrow on `ty`
                 match self.tcx.get(ident).as_deref() {
                     Some(DeclKind::DomainDecl(domain_ref)) => {
                         *ty = TyKind::Domain(domain_ref.clone())
@@ -253,7 +263,7 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
                     _ => {}
                 }
             }
-            TyKind::List(ref mut element_ty) => self.visit_ty(element_ty)?,
+            TyKind::List(element_ty) => self.visit_ty(element_ty)?,
             TyKind::SpecTy => {
                 *ty = self.tcx.spec_ty().clone(); // replace SpecTy with the actual type
                 return Ok(());
@@ -266,18 +276,37 @@ impl<'tcx> VisitorMut for Resolve<'tcx> {
     fn visit_expr(&mut self, e: &mut Expr) -> Result<(), Self::Err> {
         let span = e.span;
         match &mut e.kind {
+            // recognize cast(T, e) as a built-in unless the program declares its own cast
+            ExprKind::Call(name, args)
+                if name.name.eq("cast") && self.scope_map.get(&name.name).is_none() =>
+            {
+                let [target, operand] = args.as_mut_slice() else {
+                    return Err(ResolveError::InvalidCast(span));
+                };
+                let ExprKind::Var(ident) = target.kind else {
+                    return Err(ResolveError::InvalidCast(target.span));
+                };
+                let ty = resolve_builtin_ty(ident).ok_or(ResolveError::InvalidCast(target.span))?;
+                self.visit_expr(operand)?;
+                e.kind = ExprKind::Cast(operand.clone());
+                e.ty = Some(ty);
+                Ok(())
+            }
             ExprKind::Quant(_, _, _, _) => self.with_subscope(|this| walk_expr(this, e)),
-            ExprKind::Subst(ident, val, expr) => {
-                self.visit_expr(val)?;
-                let decl = DeclKind::VarDecl(DeclRef::new(VarDecl {
-                    name: *ident,
-                    ty: TyKind::None,
-                    kind: VarKind::Subst,
-                    span,
-                    created_from: None,
-                }));
+            ExprKind::Subst(substs, expr) => {
+                for (_, value) in substs.iter_mut() {
+                    self.visit_expr(value)?;
+                }
                 self.with_subscope(|this| {
-                    this.declare(decl)?;
+                    for (ident, _) in substs {
+                        this.declare(DeclKind::VarDecl(DeclRef::new(VarDecl {
+                            name: *ident,
+                            ty: TyKind::None,
+                            kind: VarKind::Subst,
+                            span,
+                            created_from: None,
+                        })))?;
+                    }
                     this.visit_expr(expr)
                 })
             }
@@ -346,9 +375,10 @@ mod tests {
         "#;
         let res = verify_test(source).0;
         assert!(res.is_err());
-        assert!(res
-            .unwrap_err()
-            .to_string()
-            .contains("Name `undeclared` is not declared"));
+        assert!(
+            res.unwrap_err()
+                .to_string()
+                .contains("Name `undeclared` is not declared")
+        );
     }
 }

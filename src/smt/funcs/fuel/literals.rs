@@ -9,10 +9,11 @@ use tracing::info_span;
 
 use crate::{
     ast::{
-        visit::{walk_expr, VisitorMut},
-        Expr, ExprData, ExprKind, Ident, RefEqShared,
+        Expr, ExprData, ExprKind, Ident,
+        visit::{VisitorMut, walk_expr},
     },
     smt::SmtCtx,
+    util::RefEqShared,
 };
 
 type RefEqExpr = RefEqShared<ExprData>;
@@ -176,7 +177,7 @@ impl VisitorMut for LiteralExprCollector {
                 }
             }
             ExprKind::Quant(_, _, _, _) => {}
-            ExprKind::Subst(_, _, _) => {
+            ExprKind::Subst(..) => {
                 panic!(
                     "cannot determine literal subexpressions in expressions with substitutions: {expr}"
                 );

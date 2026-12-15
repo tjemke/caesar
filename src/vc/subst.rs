@@ -11,9 +11,9 @@ use tracing::instrument;
 
 use crate::{
     ast::{
-        util::VariableCollector,
-        visit::{walk_expr, VisitorMut},
         Expr, ExprBuilder, ExprKind, Ident, QuantVar, Span, SpanVariant, VarKind,
+        util::VariableCollector,
+        visit::{VisitorMut, walk_expr, walk_quant_ann},
     },
     resource_limits::{LimitError, LimitsRef},
     tyctx::TyCtx,
@@ -47,13 +47,15 @@ impl<'a> Subst<'a> {
         }
     }
 
-    /// Push the stack and add a substitution.
-    pub fn push_subst(&mut self, ident: Ident, expr: Expr) {
+    /// Push one frame for the whole substitution after visiting all right-hand sides.
+    pub fn push_subst(&mut self, substs: &[(Ident, Expr)]) {
         self.stack.push(self.cur.clone());
-        self.cur
-            .free_vars
-            .extend(VariableCollector::from_expr(&expr).used_variables);
-        self.cur.substs.insert(ident, expr);
+        let mut free_vars = VariableCollector::new();
+        for (ident, value) in substs {
+            free_vars.add_expr(value);
+            self.cur.substs.insert(*ident, value.clone());
+        }
+        self.cur.free_vars.extend(free_vars.used_variables);
     }
 
     /// Push the stack and handle quantified variables.
@@ -118,18 +120,21 @@ impl<'a> VisitorMut for Subst<'a> {
                 }
                 Ok(())
             }
-            ExprKind::Quant(_, ref mut vars, _, ref mut expr) => {
+            ExprKind::Quant(_, vars, ann, expr) => {
                 self.push_quant(span, vars, self.tcx);
+                walk_quant_ann(self, ann)?;
                 self.visit_expr(expr)?;
                 self.pop();
                 Ok(())
             }
-            ExprKind::Subst(ident, subst, expr) => {
-                self.visit_expr(subst)?;
-                self.push_subst(*ident, subst.clone());
+            ExprKind::Subst(substs, expr) => {
+                for (_, value) in substs.iter_mut() {
+                    self.visit_expr(value)?;
+                }
+                self.push_subst(substs);
                 self.visit_expr(expr)?;
                 self.pop();
-                *e = expr.clone(); // TODO: this is an unnecessary clone
+                *e = expr.clone();
                 Ok(())
             }
             _ => walk_expr(self, e),

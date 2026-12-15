@@ -12,9 +12,8 @@ use crate::{
         item::{Item, SourceUnitName},
         smt_proof::SmtVcProveResult,
     },
-    proof_rules::calculus::ProcSoundness,
     smt::translate_exprs::TranslateExprs,
-    vc::explain::VcExplanation,
+    vc::explain::{RenderedExplanation, VcExplanation},
 };
 
 mod cli;
@@ -25,23 +24,29 @@ mod test;
 use ariadne::ReportKind;
 pub use cli::CliServer;
 use indexmap::IndexMap;
+pub use lsp::LanguageServer;
 pub use lsp::run_lsp_server;
-pub use lsp::LspServer;
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 pub use test::TestServer;
-use z3rro::prover::ProveResult;
 
 pub type ServerError = Box<dyn Error + Send + Sync>;
 
-type Explanation = (Span, bool, Vec<(String, String)>);
+pub const TIMEOUT_NOTE: Option<&str> = if cfg!(target_os = "emscripten") {
+    Some(
+        "Verification can be much slower in WebAssembly. \
+         Try installing the native version of Caesar locally.",
+    )
+} else {
+    None
+};
 
 #[derive(Debug, Default)]
 pub struct FileStatus {
     status_type: FileStatusType,
     verify_statuses: VerifyStatusList,
     diagnostics: Vec<Diagnostic>,
-    vc_explanations: Vec<Explanation>,
+    vc_explanations: Vec<(lsp_types::Range, RenderedExplanation)>,
 }
 
 impl FileStatus {
@@ -77,24 +82,13 @@ pub enum VerifyStatus {
     Refuted,
     /// The verification failed with an error.
     Failed,
-    /// The SMT solver returned an unknown result.
+    /// The solver was inconclusive or a required side condition remains unproved.
     Unknown,
     /// The verification task timed out.
     Timeout,
 }
 
 impl VerifyStatus {
-    pub fn from_prove_result(result: &ProveResult, proc_soundness: &ProcSoundness) -> Self {
-        match &result {
-            ProveResult::Proof if proc_soundness.sound_proofs => VerifyStatus::Verified,
-            ProveResult::Counterexample if proc_soundness.sound_refutations => {
-                VerifyStatus::Refuted
-            }
-            ProveResult::Unknown(_) => VerifyStatus::Unknown,
-            _ => VerifyStatus::Failed,
-        }
-    }
-
     /// Returns true if the verification status is not `Todo` or `Ongoing`.
     fn is_completed(&self) -> bool {
         self != &VerifyStatus::Todo && self != &VerifyStatus::Ongoing
@@ -110,8 +104,9 @@ impl VerifyStatus {
             (VerifyStatus::Timeout, _) | (_, VerifyStatus::Timeout) => VerifyStatus::Timeout,
             (VerifyStatus::Ongoing, _) | (_, VerifyStatus::Ongoing) => VerifyStatus::Ongoing,
             (VerifyStatus::Todo, _) | (_, VerifyStatus::Todo) => VerifyStatus::Todo,
+            // a refutation of the source procedure can share its span with verified side conditions
             (VerifyStatus::Verified, VerifyStatus::Refuted)
-            | (VerifyStatus::Refuted, VerifyStatus::Verified) => VerifyStatus::Unknown, // this should never happen, but if it does, we want to be conservative and report unknown
+            | (VerifyStatus::Refuted, VerifyStatus::Verified) => VerifyStatus::Refuted,
         }
     }
 }
@@ -127,7 +122,9 @@ impl VerifyStatusList {
     pub fn update_status(&mut self, name: &SourceUnitName, result: VerifyStatus) {
         let prev = self.results.insert(name.clone(), result);
         if prev.is_none() && result != VerifyStatus::Todo {
-            panic!("Must first register the source unit with Todo result before adding any other result");
+            panic!(
+                "Must first register the source unit with Todo result before adding any other result"
+            );
         }
     }
 
@@ -144,7 +141,7 @@ impl VerifyStatusList {
             })
     }
 
-    pub fn iter_spans(&self) -> impl Iterator<Item = (Span, VerifyStatus)> {
+    pub fn iter_spans(&self) -> impl Iterator<Item = (Span, VerifyStatus)> + use<> {
         let mut by_span: IndexMap<Span, VerifyStatus> = IndexMap::new();
         for (name, result) in &self.results {
             // Drop the variant information from the span, as we properly need
@@ -198,10 +195,12 @@ pub trait Server: Send {
     fn handle_vc_check_result<'smt, 'ctx>(
         &mut self,
         name: &SourceUnitName,
-        result: &mut SmtVcProveResult<'ctx>,
+        result: &SmtVcProveResult<'ctx>,
         translate: &mut TranslateExprs<'smt, 'ctx>,
-        proc_soundness: &ProcSoundness,
     ) -> Result<(), ServerError>;
+
+    /// Report completed checks if verification stops partway through a procedure.
+    fn flush_pending_results(&mut self) {}
 
     /// Return an exit code for the process.
     ///

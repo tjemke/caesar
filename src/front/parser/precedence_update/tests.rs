@@ -1,6 +1,6 @@
 use crate::{
     ast::FileId,
-    front::parser::{parse_expr, ParseError},
+    front::parser::{ParseError, parse_expr},
     pretty::pretty_string,
 };
 
@@ -81,6 +81,8 @@ fn test_expr_precedence_matrix() {
         ("a ==> b ↘ c", "(a → (b ↘ c))", "(a → (b ↘ c))"), // unchanged
         ("a ↘ b ↖ c", "(a ↘ (b ↖ c))", "(a ↘ (b ↖ c))"), // unchanged
         ("forall x: Int. a == b < c", "forall x: Int. (a == (b < c))", "forall x: Int. (a == (b < c))"), // unchanged
+        ("∀ δ: UInt. δ ≥ 1 ∧ δ ≠ 2", "forall δ: UInt. ((δ >= 1) && (δ != 2))", "forall δ: UInt. ((δ >= 1) && (δ != 2))"),
+        ("∃ 𝔉_1': UInt. 𝔉_1' ≤ 1 ∨ ¬b", "exists 𝔉_1': UInt. ((𝔉_1' <= 1) || ! (b))", "exists 𝔉_1': UInt. ((𝔉_1' <= 1) || ! (b))"),
     ];
 
     #[rustfmt::skip]
@@ -117,10 +119,10 @@ fn test_expr_precedence_mismatch_reports_subexpression_span() {
     let input = "forall x: Int. a ==> b && c";
     match parse_expr(FileId::DUMMY, input) {
         Err(ParseError::ChangedPrecedence(data)) => {
-            assert_eq!(data.top_span.start, 0);
-            assert_eq!(data.top_span.end, input.len());
-            assert_eq!(data.subexpr.span.start, 15);
-            assert_eq!(data.subexpr.span.end, input.len());
+            assert_eq!(data.top_span.start(), 0);
+            assert_eq!(data.top_span.end(), input.len());
+            assert_eq!(data.subexpr.span.start(), 15);
+            assert_eq!(data.subexpr.span.end(), input.len());
             assert_eq!(data.top_old_expr, "forall x: Int. ((a → b) && c)");
             assert_eq!(data.top_new_expr, "forall x: Int. (a → (b && c))");
             assert_eq!(data.subexpr.old_expr, "((a → b) && c)");
@@ -148,7 +150,7 @@ fn test_nonassoc_relational_and_equality_chains_are_parse_errors() {
 
     for input in invalid {
         match parse_expr(FileId::DUMMY, input) {
-            Err(ParseError::UnrecognizedToken { .. } | ParseError::UnrecognizedEof { .. }) => {}
+            Err(ParseError::Syntax(_)) => {}
             res => panic!("expected parse error for `{input}`, got {res:?}"),
         }
     }

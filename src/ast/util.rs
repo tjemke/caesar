@@ -1,8 +1,8 @@
 use indexmap::IndexSet;
 
 use super::{
-    visit::{walk_expr, VisitorMut},
     Direction, Expr, ExprKind, Ident, Stmt, StmtKind,
+    visit::{VisitorMut, walk_expr},
 };
 
 /// Collect variables used, modified, or declared in expressions and statements.
@@ -15,6 +15,8 @@ pub struct VariableCollector {
     pub modified_variables: IndexSet<Ident>,
     /// Free variables used in expressions.
     pub used_variables: IndexSet<Ident>,
+    /// Variables bound by enclosing quantifiers or substitutions while visiting an expression.
+    bound_variables: IndexSet<Ident>,
 }
 
 impl VariableCollector {
@@ -26,13 +28,6 @@ impl VariableCollector {
     pub fn from_expr(expr: &Expr) -> Self {
         let mut collector = Self::new();
         collector.add_expr(expr);
-        collector
-    }
-
-    /// Collect variables in `stmt`.
-    pub fn from_stmt(stmt: &Stmt) -> Self {
-        let mut collector = Self::new();
-        collector.add_stmt(stmt);
         collector
     }
 
@@ -85,7 +80,9 @@ impl VariableCollector {
     pub fn add_expr(&mut self, expr: &Expr) {
         match &expr.kind {
             ExprKind::Var(ident) => {
-                self.used_variables.insert(*ident);
+                if !self.bound_variables.contains(ident) {
+                    self.used_variables.insert(*ident);
+                }
             }
             ExprKind::Call(_, args) => {
                 for arg in args {
@@ -102,31 +99,30 @@ impl VariableCollector {
                 self.add_expr(rhs);
             }
             ExprKind::Unary(_, expr) | ExprKind::Cast(expr) => self.add_expr(expr),
-            ExprKind::Quant(_, bound, _, expr) => {
-                // Keep any variables that already occurred free outside this quantifier.
-                let bound_and_not_free: Vec<Ident> = bound
-                    .iter()
-                    .map(|v| v.name())
-                    .filter(|v| !self.used_variables.contains(v))
-                    .collect();
-
-                // Ignore quantifier annotations when collecting free variables.
-                self.add_expr(expr);
-
-                for var in bound_and_not_free {
-                    self.used_variables.shift_remove(&var);
-                }
+            ExprKind::Quant(_, vars, _, body) => {
+                // ignore quantifier annotations when collecting free variables
+                self.add_expr_in_scope_of(body, vars.iter().map(|var| var.name()));
             }
-            ExprKind::Subst(ident, value, expr) => {
-                self.add_expr(value);
-                let already_free = self.used_variables.contains(ident);
-                self.add_expr(expr);
-                if !already_free {
-                    self.used_variables.shift_remove(ident);
+            ExprKind::Subst(substs, body) => {
+                // the substituted variables are bound only in the body
+                for (_, value) in substs {
+                    self.add_expr(value);
                 }
+                self.add_expr_in_scope_of(body, substs.iter().map(|(var, _)| *var));
             }
             ExprKind::Lit(_) => {}
         }
+    }
+
+    /// Let `B` be the set of variables already bound on entry.
+    /// For the inner quantifier in `forall x: UInt. exists y: UInt. E`, we have `B = {x}`, `vars = {y}`, and `body = E`.
+    /// Update `used_variables` to `used_variables ∪ (FV(body) ∖ (B ∪ vars))`.
+    fn add_expr_in_scope_of(&mut self, body: &Expr, vars: impl Iterator<Item = Ident>) {
+        let outer_scope_len = self.bound_variables.len();
+        self.bound_variables.extend(vars);
+        self.add_expr(body);
+        // existing variables keep their positions, so truncation removes only variables first bound here
+        self.bound_variables.truncate(outer_scope_len);
     }
 
     /// Iterate over modified variables not declared locally.
@@ -147,7 +143,7 @@ impl VariableCollector {
             .copied()
     }
 
-    fn add_stmts(&mut self, stmts: &[Stmt]) {
+    pub fn add_stmts(&mut self, stmts: &[Stmt]) {
         for stmt in stmts {
             self.add_stmt(stmt);
         }
@@ -165,7 +161,7 @@ pub fn is_dir_top_lit(direction: Direction, expr: &Expr) -> bool {
 /// Whether this is a [`ExprKind::Lit`] that is a top element.
 pub fn is_top_lit(expr: &Expr) -> bool {
     match &expr.kind {
-        ExprKind::Lit(lit) => lit.node.is_top(),
+        ExprKind::Lit(lit) => lit.is_top(),
         _ => false,
     }
 }
@@ -174,9 +170,9 @@ pub fn is_top_lit(expr: &Expr) -> bool {
 /// Walks through one [`ExprKind::Cast`] expression, as generated for 0 for EUReal.
 pub fn is_bot_lit(expr: &Expr) -> bool {
     match &expr.kind {
-        ExprKind::Lit(lit) => lit.node.is_bot(),
+        ExprKind::Lit(lit) => lit.is_bot(),
         ExprKind::Cast(inner) => match &inner.kind {
-            ExprKind::Lit(lit) => lit.node.is_bot(),
+            ExprKind::Lit(lit) => lit.is_bot(),
             _ => false,
         },
         _ => false,
@@ -206,8 +202,8 @@ impl VisitorMut for RemoveCastsVisitor {
 #[cfg(test)]
 mod test {
     use crate::ast::{
-        BinOpKind, DeclRef, Direction, ExprBuilder, Ident, QuantOpKind, Span, Spanned, StmtKind,
-        Symbol, TyKind, VarDecl, VarKind,
+        DeclRef, Direction, ExprBuilder, Ident, QuantOpKind, Span, Spanned, StmtKind, Symbol,
+        TyKind, VarDecl, VarKind,
     };
 
     use super::VariableCollector;
@@ -217,34 +213,52 @@ mod test {
         let builder = ExprBuilder::new(Span::dummy_span());
         let [x, y, z] = ["x", "y", "z"].map(|name| Ident::with_dummy_span(Symbol::intern(name)));
         let var = |ident| builder.var_ty(ident, TyKind::Bool);
-        let and = |lhs, rhs| builder.binary(BinOpKind::And, None, lhs, rhs);
 
         for (expr, expected) in [
             (
-                and(var(x), builder.quant(QuantOpKind::Exists, [x], var(x))),
+                builder.and(var(x), builder.quant(QuantOpKind::Exists, [x], var(x))),
                 vec![x],
             ),
             (
-                builder.subst(and(var(x), var(z)), [(x, var(y))]),
+                builder.quant(
+                    QuantOpKind::Exists,
+                    [x],
+                    builder.and(builder.quant(QuantOpKind::Exists, [x], var(x)), var(x)),
+                ),
+                vec![],
+            ),
+            (
+                builder.subst(builder.and(var(x), var(z)), [(x, var(y))]),
                 vec![y, z],
             ),
             (
-                builder.subst(and(var(x), var(z)), [(x, var(x))]),
+                builder.subst(builder.and(var(x), var(z)), [(x, var(x))]),
                 vec![x, z],
             ),
             (
-                and(var(x), builder.subst(and(var(x), var(z)), [(x, var(y))])),
+                builder.and(
+                    var(x),
+                    builder.subst(builder.and(var(x), var(z)), [(x, var(y))]),
+                ),
                 vec![x, y, z],
             ),
             (
+                builder.subst(builder.and(var(x), var(y)), [(x, var(y)), (y, var(z))]),
+                vec![y, z],
+            ),
+            (
                 builder.subst(
-                    builder.subst(and(var(x), var(y)), [(y, var(z))]),
+                    builder.subst(builder.and(var(x), var(y)), [(y, var(z))]),
                     [(x, var(y))],
                 ),
                 vec![y, z],
             ),
             (
-                builder.quant(QuantOpKind::Exists, [x], and(var(x), and(var(y), var(z)))),
+                builder.quant(
+                    QuantOpKind::Exists,
+                    [x],
+                    builder.and(var(x), builder.and(var(y), var(z))),
+                ),
                 vec![y, z],
             ),
         ] {
@@ -274,7 +288,7 @@ mod test {
             vec![var(b)],
             Box::new(stmt(StmtKind::Assert(
                 Direction::Down,
-                builder.binary(BinOpKind::And, None, var(a), var(local)),
+                builder.and(var(a), var(local)),
             ))),
         ));
         let program = stmt(StmtKind::Seq(vec![
@@ -284,7 +298,8 @@ mod test {
             annotated,
         ]));
 
-        let collector = VariableCollector::from_stmt(&program);
+        let mut collector = VariableCollector::new();
+        collector.add_stmt(&program);
         assert_eq!(collector.free_modified().collect::<Vec<_>>(), vec![x, y]);
         assert_eq!(collector.free_read_only().collect::<Vec<_>>(), vec![b, a]);
     }

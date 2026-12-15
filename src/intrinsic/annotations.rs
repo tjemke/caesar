@@ -13,8 +13,8 @@ use crate::{
         tycheck::{Tycheck, TycheckError},
     },
     proof_rules::{
-        calculus::{CalculusType, RecursiveProcBlame},
         Encoding,
+        calculus::{CalculusType, RecursiveProcBlame},
     },
     slicing::selection::SliceAnnotation,
     tyctx::TyCtx,
@@ -48,10 +48,6 @@ pub enum AnnotationError {
         span: Span,
         arg: Expr,
         message: String,
-    },
-    UnknownAnnotation {
-        span: Span,
-        annotation_name: Ident,
     },
     UnsupportedStatement {
         span: Span,
@@ -117,15 +113,6 @@ impl AnnotationError {
                     .with_message(message)
                     .with_label(Label::new(arg.span).with_message("here"))
             }
-            AnnotationError::UnknownAnnotation {
-                span,
-                annotation_name,
-            } => Diagnostic::new(ReportKind::Error, span)
-                .with_message(format!(
-                    "The `{}` annotation is unknown.",
-                    annotation_name.name
-                ))
-                .with_label(Label::new(span).with_message("This annotation is not defined.")),
             AnnotationError::UnsupportedStatement {
                 span,
                 annotation_name,
@@ -292,27 +279,23 @@ pub fn init_calculi(files: &mut Files, tcx: &mut TyCtx) {
         name: Ident::with_dummy_file_span(Symbol::intern("wp"), file),
         calculus_type: CalculusType::Wp,
     });
-    tcx.add_global(wp.name());
-    tcx.declare(DeclKind::AnnotationDecl(wp));
+    tcx.declare_global(DeclKind::AnnotationDecl(wp));
 
     let wlp = AnnotationKind::Calculus(Calculus {
         name: Ident::with_dummy_file_span(Symbol::intern("wlp"), file),
         calculus_type: CalculusType::Wlp,
     });
-    tcx.add_global(wlp.name());
-    tcx.declare(DeclKind::AnnotationDecl(wlp));
+    tcx.declare_global(DeclKind::AnnotationDecl(wlp));
 
     let uwlp = AnnotationKind::Calculus(Calculus {
         name: Ident::with_dummy_file_span(Symbol::intern("uwlp"), file),
         calculus_type: CalculusType::Uwlp,
     });
-    tcx.add_global(uwlp.name());
-    tcx.declare(DeclKind::AnnotationDecl(uwlp));
+    tcx.declare_global(DeclKind::AnnotationDecl(uwlp));
 
     let ert = AnnotationKind::Calculus(Calculus {
         name: Ident::with_dummy_file_span(Symbol::intern("ert"), file),
         calculus_type: CalculusType::Ert,
     });
-    tcx.add_global(ert.name());
-    tcx.declare(DeclKind::AnnotationDecl(ert));
+    tcx.declare_global(DeclKind::AnnotationDecl(ert));
 }

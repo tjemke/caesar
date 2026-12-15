@@ -49,10 +49,6 @@ export function filterExamples(entries, filters = EMPTY_FILTERS, facets = {}) {
   });
 }
 
-export function githubSourceUrl(sourcePath) {
-  return `https://github.com/moves-rwth/caesar/blob/main/${sourcePath.split('/').map(encodeURIComponent).join('/')}`;
-}
-
 function shellWord(value) {
   return /^[\w./:=+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
@@ -60,4 +56,8 @@ function shellWord(value) {
 export function exampleCommand(variant) {
   const filename = variant.sourcePath.split('/').at(-1);
   return ['caesar', 'verify', filename, ...variant.args].map(shellWord).join(' ');
+}
+
+export function exampleSource(code) {
+  return code.replace(/^\/\/\s*(?:RUN|XFAIL|IGNORE):[^\n]*(?:\n|$)/gm, '').trim();
 }

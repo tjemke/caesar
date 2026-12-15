@@ -8,24 +8,20 @@
 //! - `prob`: a probability function
 //! - `decrease`: a decrease function
 
-use std::{any::Any, fmt};
-
-use ariadne::ReportKind;
+use std::fmt;
 
 use crate::{
     ast::{
-        util::VariableCollector,
-        visit::{walk_expr, walk_stmt, VisitorMut},
-        BinOpKind, Block, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind,
-        Files, Ident, Label, ProcSpec, SourceFilePath, Span, Spanned, Stmt, StmtKind, Symbol,
-        TyKind, UnOpKind, VarDecl, VarKind,
+        BinOpKind, DeclKind, DeclRef, Diagnostic, Direction, Expr, ExprBuilder, ExprKind, Files,
+        Ident, ProcSpec, SourceFilePath, Span, Spanned, Stmt, Symbol, TyKind, VarDecl, VarKind,
+        util::VariableCollector, visit::VisitorMut,
     },
     front::{
         resolve::{Resolve, ResolveError},
         tycheck::{Tycheck, TycheckError},
     },
-    intrinsic::annotations::{tycheck_annotation_call, AnnotationDecl, AnnotationError, Calculus},
-    proof_rules::calculus::{ApproximationKind, CalculusType, FixpointKind},
+    intrinsic::annotations::{AnnotationDecl, AnnotationError, tycheck_annotation_call},
+    proof_rules::calculus::CalculusType,
     tyctx::TyCtx,
 };
 
@@ -79,17 +75,15 @@ impl Encoding for ASTAnnotation {
         self.0.name
     }
 
-    fn is_terminator(&self) -> bool {
-        false
-    }
-
     fn resolve(
         &self,
         resolve: &mut Resolve<'_>,
         call_span: Span,
         args: &mut [Expr],
     ) -> Result<(), ResolveError> {
-        let [invariant, variant, free_var, prob, decrease] = mut_five_args(args);
+        let [invariant, variant, free_var, prob, decrease] = args else {
+            unreachable!()
+        };
         resolve.visit_expr(invariant)?;
         resolve.visit_expr(variant)?;
 
@@ -127,82 +121,46 @@ impl Encoding for ASTAnnotation {
         tcx: &TyCtx,
         call_span: Span,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
     ) -> Result<Vec<Diagnostic>, AnnotationError> {
-        let mut validator = AstBodyValidator {
-            tcx,
-            annotation_name: self.name(),
-            call_span,
-            diagnostics: vec![],
+        use super::source_checks::{SourceCheck::*, check_bound_variables, check_loop_source};
+        let [_, _, free_var, prob, decrease] = args else {
+            unreachable!()
         };
-        if matches!(inner_stmt.node, StmtKind::While(_, _)) {
-            validator.visit_stmt(&mut inner_stmt.clone())?;
-            let [_, _, free_var, prob, decrease] = five_args(args);
-            let ExprKind::Var(free_var) = &free_var.kind else {
-                unreachable!("free variable has been resolved");
-            };
-            let modified = VariableCollector::from_stmt(inner_stmt);
-            for (name, expr) in [("prob", prob), ("decrease", decrease)] {
-                for variable in VariableCollector::from_expr(expr).used_variables {
-                    if variable != *free_var && modified.modified_variables.contains(&variable) {
-                        return Err(AnnotationError::WrongArgument {
-                            span: call_span,
-                            arg: expr.clone(),
-                            message: format!(
-                                "`{name}` must not depend on loop-modified variable `{variable}`."
-                            ),
-                        });
-                    }
-                }
-            }
-        }
-        Ok(validator.diagnostics)
-    }
-
-    fn get_approximation(
-        &self,
-        fixpoint_kind: FixpointKind,
-        inner_approximation_kind: ApproximationKind,
-        calculus: Option<Calculus>,
-    ) -> ApproximationKind {
-        // @ast is only sound with @wp; @ert also uses LFP but is not appropriate here.
-        if let Some(c) = calculus {
-            if !matches!(c.calculus_type, CalculusType::Wp) {
-                return ApproximationKind::UNKNOWN;
-            }
-        }
-        match (fixpoint_kind, inner_approximation_kind) {
-            (FixpointKind::Least, ApproximationKind::EXACT) => ApproximationKind::UNDER,
-            _ => ApproximationKind::UNKNOWN,
-        }
-    }
-
-    fn default_fixpoint_kind(&self, _direction: Direction, _args: &[Expr]) -> FixpointKind {
-        FixpointKind::Least
+        let diagnostics = check_loop_source(
+            tcx,
+            self.name(),
+            call_span,
+            loop_stmt,
+            &[
+                DemonicChoiceOnly,
+                InitializedLocals,
+                NoProcedureCalls,
+                WarnInfiniteHavoc,
+            ],
+        )?;
+        check_bound_variables(
+            call_span,
+            loop_stmt,
+            free_var,
+            &[("prob", prob), ("decrease", decrease)],
+        )?;
+        Ok(diagnostics)
     }
 
     fn transform(
         &self,
         tcx: &TyCtx,
         args: &[Expr],
-        inner_stmt: &Stmt,
+        loop_stmt: WhileLoop<'_>,
         enc_env: EncodingEnvironment,
     ) -> Result<GeneratedEncoding, AnnotationError> {
         let annotation_span = enc_env.call_span;
 
-        let [invariant, variant, free_var, prob, decrease] = five_args(args);
-        let builder = ExprBuilder::new(annotation_span);
-
-        // Unpack the loop guard and body from the [`Stmt`]
-        let (loop_guard, loop_body) = if let StmtKind::While(guard, body) = &inner_stmt.node {
-            (guard, body)
-        } else {
-            return Err(AnnotationError::NotOnWhile {
-                span: annotation_span,
-                annotation_name: self.name(),
-                annotated: Box::new(inner_stmt.clone()),
-            });
+        let [invariant, variant, free_var, prob, decrease] = args else {
+            unreachable!()
         };
+        let builder = ExprBuilder::new(annotation_span);
 
         let free_var = if let ExprKind::Var(var_ref) = &free_var.kind {
             *var_ref
@@ -210,7 +168,7 @@ impl Encoding for ASTAnnotation {
             unreachable!("error should have been caught during resolve")
         };
 
-        let mut variables = VariableCollector::from_stmt(inner_stmt);
+        let mut variables = loop_stmt.variables();
         for expr in [invariant, variant, prob, decrease] {
             variables.add_expr(expr);
         }
@@ -225,7 +183,7 @@ impl Encoding for ASTAnnotation {
         let encoding = AstEncoding {
             tcx,
             env: &enc_env,
-            loop_stmt: inner_stmt,
+            loop_stmt,
             invariant,
             variant,
             free_var,
@@ -237,42 +195,40 @@ impl Encoding for ASTAnnotation {
         };
         let [prob_conditions, decrease_conditions] = encoding.encode_function_conditions();
         let invariant_condition = encoding.encode_invariant();
-        let variant_bound = encoding.encode_variant_bound(loop_guard);
-        let progress_condition = encoding.encode_progress(loop_guard, loop_body);
-        let invariant_expr =
-            builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), invariant.clone());
+        let variant_bound = encoding.encode_variant_bound();
+        let progress_condition = encoding.encode_progress();
+        let invariant_expr = builder.iverson(invariant.clone());
 
-        Ok(GeneratedEncoding {
-            block: Spanned::new(
+        let direction = Direction::Down;
+        Ok(enc_env.with_obligations(
+            direction,
+            &[CalculusType::Wp],
+            Spanned::new(
                 annotation_span,
                 encode_loop_spec(
                     annotation_span,
                     &invariant_expr,
                     encoding.modified_vars,
-                    Direction::Down,
+                    &invariant_expr,
+                    direction,
                 )
                 .into(),
             ),
-            decls: Some(vec![
+            vec![
                 prob_conditions,
                 decrease_conditions,
                 invariant_condition,
                 variant_bound,
                 progress_condition,
-            ]),
-            diagnostics: vec![],
-        })
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
+            ],
+        ))
     }
 }
 
 struct AstEncoding<'a> {
     tcx: &'a TyCtx,
     env: &'a EncodingEnvironment,
-    loop_stmt: &'a Stmt,
+    loop_stmt: WhileLoop<'a>,
     invariant: &'a Expr,
     variant: &'a Expr,
     free_var: Ident,
@@ -289,10 +245,10 @@ impl AstEncoding<'_> {
         let builder = ExprBuilder::new(span);
 
         let a_ident = self.tcx.clone_var(self.free_var, span, VarKind::Input);
-        let a_expr = ident_to_expr(self.tcx, span, a_ident);
+        let a_expr = builder.var(a_ident, self.tcx);
 
         let b_ident = self.tcx.clone_var(self.free_var, span, VarKind::Input);
-        let b_expr = ident_to_expr(self.tcx, span, b_ident);
+        let b_expr = builder.var(b_ident, self.tcx);
 
         let mut function_variables = VariableCollector::new();
         for expr in [self.invariant, self.prob, self.decrease] {
@@ -303,28 +259,15 @@ impl AstEncoding<'_> {
         function_inputs.extend(function_variables.free_read_only());
 
         // ?(I && a <= b)
-        let pre = builder.unary(
-            UnOpKind::Embed,
-            Some(TyKind::EUReal),
-            builder.binary(
-                BinOpKind::And,
-                Some(TyKind::Bool),
+        let pre = builder.embed(
+            TyKind::EUReal,
+            builder.and(
                 self.invariant.clone(),
-                builder.binary(
-                    BinOpKind::Le,
-                    Some(TyKind::Bool),
-                    a_expr.clone(),
-                    b_expr.clone(),
-                ),
+                builder.le(a_expr.clone(), b_expr.clone()),
             ),
         );
 
-        let positive_a = builder.binary(
-            BinOpKind::Gt,
-            Some(TyKind::Bool),
-            a_expr.clone(),
-            builder.cast(TyKind::UReal, builder.uint(0)),
-        );
+        let positive_a = builder.gt(a_expr.clone(), builder.zero_lit(&TyKind::UReal));
         let prob_a = builder.subst(self.prob.clone(), [(self.free_var, a_expr.clone())]);
         let prob_b = builder.subst(self.prob.clone(), [(self.free_var, b_expr.clone())]);
         let decrease_a = builder.subst(self.decrease.clone(), [(self.free_var, a_expr)]);
@@ -336,35 +279,17 @@ impl AstEncoding<'_> {
             outputs: vec![],
             spec: vec![
                 ProcSpec::Requires(pre.clone()),
-                ProcSpec::Ensures(builder.unary(
-                    UnOpKind::Embed,
-                    Some(TyKind::EUReal),
-                    builder.binary(
-                        BinOpKind::Gt,
-                        Some(TyKind::Bool),
-                        prob_b.clone(),
-                        builder.cast(TyKind::UReal, builder.uint(0)),
-                    ),
+                ProcSpec::Ensures(builder.embed(
+                    TyKind::EUReal,
+                    builder.gt(prob_b.clone(), builder.zero_lit(&TyKind::UReal)),
                 )),
-                ProcSpec::Ensures(builder.unary(
-                    UnOpKind::Embed,
-                    Some(TyKind::EUReal),
-                    builder.binary(
-                        BinOpKind::Impl,
-                        Some(TyKind::Bool),
-                        positive_a.clone(),
-                        builder.binary(BinOpKind::Le, Some(TyKind::Bool), prob_b, prob_a.clone()),
-                    ),
+                ProcSpec::Ensures(builder.embed(
+                    TyKind::EUReal,
+                    builder.implies(positive_a.clone(), builder.le(prob_b, prob_a.clone())),
                 )),
-                ProcSpec::Ensures(builder.unary(
-                    UnOpKind::Embed,
-                    Some(TyKind::EUReal),
-                    builder.binary(
-                        BinOpKind::Le,
-                        Some(TyKind::Bool),
-                        prob_a,
-                        builder.cast(TyKind::UReal, builder.uint(1)),
-                    ),
+                ProcSpec::Ensures(builder.embed(
+                    TyKind::EUReal,
+                    builder.le(prob_a, builder.one_lit(&TyKind::UReal)),
                 )),
             ],
             body: Spanned::new(span, vec![]),
@@ -379,25 +304,13 @@ impl AstEncoding<'_> {
             outputs: vec![],
             spec: vec![
                 ProcSpec::Requires(pre),
-                ProcSpec::Ensures(builder.unary(
-                    UnOpKind::Embed,
-                    Some(TyKind::EUReal),
-                    builder.binary(
-                        BinOpKind::Gt,
-                        Some(TyKind::Bool),
-                        decrease_b.clone(),
-                        builder.cast(TyKind::UReal, builder.uint(0)),
-                    ),
+                ProcSpec::Ensures(builder.embed(
+                    TyKind::EUReal,
+                    builder.gt(decrease_b.clone(), builder.zero_lit(&TyKind::UReal)),
                 )),
-                ProcSpec::Ensures(builder.unary(
-                    UnOpKind::Embed,
-                    Some(TyKind::EUReal),
-                    builder.binary(
-                        BinOpKind::Impl,
-                        Some(TyKind::Bool),
-                        positive_a,
-                        builder.binary(BinOpKind::Le, Some(TyKind::Bool), decrease_b, decrease_a),
-                    ),
+                ProcSpec::Ensures(builder.embed(
+                    TyKind::EUReal,
+                    builder.implies(positive_a, builder.le(decrease_b, decrease_a)),
                 )),
             ],
             body: Spanned::new(span, vec![]),
@@ -414,14 +327,10 @@ impl AstEncoding<'_> {
         let span = self.env.call_span;
         let builder = ExprBuilder::new(span);
 
-        let invariant_expr = builder.unary(
-            UnOpKind::Iverson,
-            Some(TyKind::EUReal),
-            self.invariant.clone(),
-        );
+        let invariant_expr = builder.iverson(self.invariant.clone());
 
         let mut body = self.init_assigns.clone();
-        body.push(encode_iter(self.env, self.loop_stmt, vec![]).unwrap());
+        body.push(self.loop_stmt.iteration(self.env.stmt_span, vec![]));
 
         // [I] <= Phi_{[I]}([I])
         let proc_info = ProcInfo {
@@ -444,7 +353,7 @@ impl AstEncoding<'_> {
         generate_proc(span, proc_info, self.env.base_proc_ident, self.tcx)
     }
 
-    fn encode_variant_bound(&self, loop_guard: &Expr) -> DeclKind {
+    fn encode_variant_bound(&self) -> DeclKind {
         let span = self.env.call_span;
         let builder = ExprBuilder::new(span);
 
@@ -452,7 +361,7 @@ impl AstEncoding<'_> {
         let init_invariant = to_init_expr(self.tcx, span, self.invariant, &self.modified_vars);
 
         let mut body = self.init_assigns.clone();
-        let mut variant_iteration = encode_iter(self.env, self.loop_stmt, vec![]).unwrap();
+        let mut variant_iteration = self.loop_stmt.iteration(self.env.stmt_span, vec![]);
         AwpEncoder.visit_stmt(&mut variant_iteration).unwrap();
         body.push(variant_iteration);
 
@@ -461,16 +370,12 @@ impl AstEncoding<'_> {
             inputs: params_from_idents(self.input_init_vars.clone(), self.tcx),
             outputs: params_from_idents(self.modified_vars.clone(), self.tcx),
             spec: vec![
-                ProcSpec::Requires(builder.unary(
-                    UnOpKind::Not,
-                    Some(TyKind::EUReal),
-                    builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), init_invariant),
-                )),
+                ProcSpec::Requires(builder.not(builder.embed(TyKind::EUReal, init_invariant))),
                 ProcSpec::Requires(builder.cast(TyKind::EUReal, init_variant)),
                 ProcSpec::Ensures(builder.binary(
                     BinOpKind::Mul,
                     Some(TyKind::EUReal),
-                    builder.unary(UnOpKind::Iverson, Some(TyKind::EUReal), loop_guard.clone()),
+                    builder.iverson(self.loop_stmt.guard.clone()),
                     builder.cast(TyKind::EUReal, self.variant.clone()),
                 )),
             ],
@@ -481,44 +386,36 @@ impl AstEncoding<'_> {
         generate_proc(span, proc_info, self.env.base_proc_ident, self.tcx)
     }
 
-    fn encode_progress(&self, loop_guard: &Expr, loop_body: &Block) -> DeclKind {
+    fn encode_progress(&self) -> DeclKind {
         let span = self.env.call_span;
         let builder = ExprBuilder::new(span);
 
         let init_variant = to_init_expr(self.tcx, span, self.variant, &self.modified_vars);
         let init_invariant = to_init_expr(self.tcx, span, self.invariant, &self.modified_vars);
-        let init_guard = to_init_expr(self.tcx, span, loop_guard, &self.modified_vars);
+        let init_guard = to_init_expr(self.tcx, span, self.loop_stmt.guard, &self.modified_vars);
         let init_prob = builder.subst(self.prob.clone(), [(self.free_var, init_variant.clone())]);
-        let invariant_pre = builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), init_invariant);
-        let guard_pre = builder.unary(UnOpKind::Embed, Some(TyKind::EUReal), init_guard);
+        let invariant_pre = builder.embed(TyKind::EUReal, init_invariant);
+        let guard_pre = builder.embed(TyKind::EUReal, init_guard);
 
         // [!G || V + d(V(init)) <= V(init)]
-        let post = builder.unary(
-            UnOpKind::Iverson,
-            Some(TyKind::EUReal),
-            builder.binary(
-                BinOpKind::Or,
-                Some(TyKind::Bool),
-                builder.unary(UnOpKind::Not, Some(TyKind::Bool), loop_guard.clone()),
+        let post = builder.iverson(builder.or(
+            builder.not(self.loop_stmt.guard.clone()),
+            builder.le(
                 builder.binary(
-                    BinOpKind::Le,
-                    Some(TyKind::Bool),
-                    builder.binary(
-                        BinOpKind::Add,
-                        Some(TyKind::UReal),
-                        self.variant.clone(),
-                        builder.subst(
-                            self.decrease.clone(),
-                            [(self.free_var, init_variant.clone())],
-                        ),
+                    BinOpKind::Add,
+                    Some(TyKind::UReal),
+                    self.variant.clone(),
+                    builder.subst(
+                        self.decrease.clone(),
+                        [(self.free_var, init_variant.clone())],
                     ),
-                    init_variant,
                 ),
+                init_variant,
             ),
-        );
+        ));
 
         let mut body = self.init_assigns.clone();
-        body.extend(loop_body.node.clone());
+        body.extend(self.loop_stmt.body.node.clone());
 
         let proc_info = ProcInfo {
             name: "progress_condition".to_string(),
@@ -535,111 +432,5 @@ impl AstEncoding<'_> {
         };
 
         generate_proc(span, proc_info, self.env.base_proc_ident, self.tcx)
-    }
-}
-
-/// Check that loop bodies use only demonic nondeterminism.
-struct AstBodyValidator<'tcx> {
-    tcx: &'tcx TyCtx,
-    annotation_name: Ident,
-    call_span: Span,
-    diagnostics: Vec<Diagnostic>,
-}
-
-impl AstBodyValidator<'_> {
-    fn unsupported(
-        &self,
-        statement_span: Span,
-        message: &str,
-        note: Option<&'static str>,
-    ) -> AnnotationError {
-        AnnotationError::UnsupportedStatement {
-            span: self.call_span,
-            annotation_name: self.annotation_name,
-            statement_span,
-            message: message.to_owned(),
-            note,
-        }
-    }
-}
-
-impl VisitorMut for AstBodyValidator<'_> {
-    type Err = AnnotationError;
-
-    fn visit_stmt(&mut self, stmt: &mut Stmt) -> Result<(), Self::Err> {
-        let choice_note = Some("Only probabilistic or demonic choices are allowed.");
-        let error = match &stmt.node {
-            StmtKind::Angelic(_, _) => Some(("Angelic choice is not allowed.", choice_note)),
-            StmtKind::Additive(_, _) => Some(("Additive choice is not allowed.", choice_note)),
-            StmtKind::Havoc(Direction::Up, _) => {
-                Some(("Angelic havoc is not allowed.", choice_note))
-            }
-            StmtKind::Havoc(Direction::Down, variables) => {
-                let labels: Vec<_> = variables
-                    .iter()
-                    .filter_map(|ident| {
-                        let decl = self.tcx.get(*ident).unwrap();
-                        let DeclKind::VarDecl(var) = decl.as_ref() else {
-                            unreachable!("havoc variables have been typechecked")
-                        };
-                        let ty = &var.borrow().ty;
-                        (*ty != TyKind::Bool).then(|| {
-                            Label::new(stmt.span).with_message(format!(
-                                "`{ident}` has type `{ty}`, which is not known to be finite."
-                            ))
-                        })
-                    })
-                    .collect();
-                if !labels.is_empty() {
-                    self.diagnostics.push(
-                        Diagnostic::new(ReportKind::Warning, stmt.span)
-                            .with_message("Havoc domain may be infinite")
-                            .with_labels(labels)
-                            .with_note("`@ast` requires finite nondeterminism."),
-                    );
-                }
-                None
-            }
-            StmtKind::Var(_, None) => Some((
-                "Loop-local variables must be initialized.",
-                Some("`@ast` requires explicit `havoc` for demonic nondeterminism."),
-            )),
-            _ => None,
-        };
-        if let Some((message, note)) = error {
-            return Err(self.unsupported(stmt.span, message, note));
-        }
-        walk_stmt(self, stmt)
-    }
-
-    fn visit_expr(&mut self, expr: &mut Expr) -> Result<(), Self::Err> {
-        if let ExprKind::Call(ident, _) = &expr.kind {
-            if matches!(
-                self.tcx.get(*ident).unwrap().as_ref(),
-                DeclKind::ProcDecl(_)
-            ) {
-                return Err(self.unsupported(expr.span, "Procedure calls are not allowed.", None));
-            }
-        }
-        walk_expr(self, expr)
-    }
-}
-
-/// Switch demonic choices to angelic choices for `awp`.
-struct AwpEncoder;
-
-impl VisitorMut for AwpEncoder {
-    type Err = ();
-
-    fn visit_stmt(&mut self, stmt: &mut Stmt) -> Result<(), Self::Err> {
-        walk_stmt(self, stmt)?;
-        match &mut stmt.node {
-            StmtKind::Demonic(lhs, rhs) => {
-                stmt.node = StmtKind::Angelic(lhs.clone(), rhs.clone());
-            }
-            StmtKind::Havoc(direction @ Direction::Down, _) => *direction = Direction::Up,
-            _ => {}
-        }
-        Ok(())
     }
 }

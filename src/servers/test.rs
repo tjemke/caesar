@@ -1,11 +1,10 @@
 use std::{
     collections::HashMap,
-    ops::Deref,
     sync::{Arc, Mutex},
 };
 
 use crate::{
-    ast::{DeclKind, Diagnostic, FileId, Files, StoredFile},
+    ast::{Diagnostic, FileId, Files, StoredFile},
     driver::{
         commands::verify::VerifyCommand,
         error::CaesarError,
@@ -13,13 +12,12 @@ use crate::{
         item::{Item, SourceUnitName},
         smt_proof::SmtVcProveResult,
     },
-    proof_rules::calculus::ProcSoundness,
     servers::FileStatus,
     smt::translate_exprs::TranslateExprs,
     vc::explain::VcExplanation,
 };
 
-use super::{unless_fatal_error, Server, ServerError, VerifyStatus};
+use super::{Server, ServerError, VerifyStatus, unless_fatal_error};
 
 pub struct TestServer {
     pub files: Arc<Mutex<Files>>,
@@ -70,11 +68,11 @@ impl Server for TestServer {
 
         let statuses = &mut self
             .file_statuses
-            .entry(name.span().file)
+            .entry(name.span().file())
             .or_default()
             .verify_statuses;
 
-        if let SourceUnit::Decl(DeclKind::ProcDecl(_)) = source_unit.enter_mut().deref() {
+        if source_unit.proc_with_body().is_some() {
             statuses.update_status(&name, VerifyStatus::Todo);
         }
         Ok(())
@@ -83,7 +81,7 @@ impl Server for TestServer {
     fn set_ongoing_unit(&mut self, name: &SourceUnitName) -> Result<(), CaesarError> {
         let statuses = &mut self
             .file_statuses
-            .entry(name.span().file)
+            .entry(name.span().file())
             .or_default()
             .verify_statuses;
 
@@ -104,22 +102,18 @@ impl Server for TestServer {
     fn handle_vc_check_result<'smt, 'ctx>(
         &mut self,
         name: &SourceUnitName,
-        result: &mut SmtVcProveResult<'ctx>,
+        result: &SmtVcProveResult<'ctx>,
         translate: &mut TranslateExprs<'smt, 'ctx>,
-        proc_soundness: &ProcSoundness,
     ) -> Result<(), ServerError> {
-        result.emit_diagnostics(name.span(), self, translate, proc_soundness)?;
+        result.emit_diagnostics(name.span(), self, translate)?;
 
         let statuses = &mut self
             .file_statuses
-            .entry(name.span().file)
+            .entry(name.span().file())
             .or_default()
             .verify_statuses;
 
-        statuses.update_status(
-            name,
-            VerifyStatus::from_prove_result(&result.prove_result, proc_soundness),
-        );
+        statuses.update_status(name, result.verdict.status());
         Ok(())
     }
 }

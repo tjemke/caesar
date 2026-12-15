@@ -278,6 +278,8 @@ We can call `proc`s from `proc`s and `coproc`s from `coproc`s.
 Mixing both is unsound and will result in an error.
 In the following, we will talk about procedures, but everything applies to coprocedures as well.
 
+When a call returns several outputs, each output must be assigned to a distinct variable.
+
 Procedure calls make use of the procedure's specification *only* and do not inspect the procedure body.
 Somewhat informally, we could say that *assuming* the callee procedure verifies, the procedure call can be replaced by the procedure's body and the program will still verify.
 This enables modular reasoning: one can verify a big program and we can re-use already-verified parts of it in other parts.
@@ -289,7 +291,7 @@ See the [calculus soundness checks](../proof-rules/approximations#what-is-checke
 
 The following example models running an engine with a spare engine available.
 In `runPrimaryOrSpare`, the primary engine works with probability of 90%.
-If it fails, we have another spare available that is guaranteed to work with the same probability.
+If it fails, the spare is guaranteed to work with probability at least 90%.
 
 ```heyvl
 proc spare() -> (working: Bool)
@@ -311,7 +313,7 @@ proc runPrimaryOrSpare() -> (working: Bool)
 ```
 
 The specification of `spare` says `working` is true with probability of at least `0.9` (and in fact the coin flip says it is `0.95`).
-Thus, we can verify a success probability of `runOrSpare` of at least `0.99`.
+Thus, we can verify a success probability of `runPrimaryOrSpare` of at least `0.99`.
 However, we cannot verify a lower bound of `0.995` because the specification of `spare` does not guarantee it (even though it is true here).
 
 ### Multiple Or No Return Values
@@ -335,10 +337,10 @@ proc runPrimaryOrSpare() -> (working: Bool)
 {
     working = flip(0.9)
     if !working {
-        assert 0.95
-        havoc success
+        assert 0.9
+        havoc working
         validate
-        assume [success]
+        assume [working]
     } else {}
 }
 ```
@@ -356,10 +358,13 @@ proc runPrimaryOrSpare() -> (working: Bool)
 </details>
 
 We can now read the encoding as follows:
- 1. Before the call, `assert` the `pre` `spare()`. This means that the expected value (going backwards) is at most `0.95`.
- 2. We then forget the current value of `success` via `havoc`. This models that `spare` can have arbitrary effects on return values.
+
+ 1. Before the call, `assert` the `pre` of `spare`.
+    This means that the expected value (going backwards) is at most `0.9`.
+ 2. We then forget the current value of `working` via `havoc`.
+    This models that `spare` can have arbitrary effects on return values.
  3. We `validate` (the following assumption must be absolutely true).
- 4. We can only `assume` the `post` of `spare`, i.e. that `success` is true.
+ 4. We can only `assume` the `post` of `spare`, i.e. the expectation `[working]`.
 
 This generalizes the Boolean setting:
  1. Before the call, the `pre` must hold.
@@ -443,7 +448,9 @@ A more formal treatment of the encoding and semantics of procedure calls can be 
 
 [^spec-combination]: The combination of specifications is a logical consequence of their encodings in HeyVL. When *verifying* a procedure, `pre` annotations will be translated to `assume` and `post` annotations will be translated to `assert` statements.
 One can prove that the HeyVL statements `assume A1; assume A2` are equivalent to `assume (A1 ⊓ A2)`, and also that the sequence `assert A1; assert A2` is equivalent to `assert (A1 ⊓ A2)`.
-The same equalities can be used for the procedure *call* encoding.
+At a procedure call, Caesar emits one `validate` followed by an `assume` for each post clause.
+With no post clauses, the `validate` alone checks the default post.
+Coprocedure calls use `covalidate` and `coassume`.
 
 [^on-negative-numbers]: Many verification tasks that require reasoning with negative numbers can be embedded in this framework.
     First, note that we can still have negative numbers in our program states, we just have to ensure that the `post` is non-negative.
