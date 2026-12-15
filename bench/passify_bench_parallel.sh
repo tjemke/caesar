@@ -5,12 +5,12 @@
 # Usage:
 #   [SEEDS=N] [JOBS=N] [CAESAR=path] [OUT=dir] ./passify_bench_parallel.sh [PATH ...]
 #
-#   PATH    .heyvl files or directories (default: passify)
+#   PATH    .heyvl files or directories (default: bench/passify)
 #   SEEDS   Z3 seeds per file and mode, 1..N via caesar's --z3-seed (default: 25);
 #           0 runs each mode once with Z3's default seed
 #   JOBS    parallel jobs (default: min(physical cores / 2, available RAM GB / 8))
-#   CAESAR  caesar binary (default: target-linux/release/caesar)
-#   OUT     output directory, must not exist yet (default: runs-<timestamp>)
+#   CAESAR  caesar binary (default: target-linux/release/caesar in the repo root)
+#   OUT     output directory, must not exist yet (default: ./runs-<timestamp>)
 #
 # The seed is part of the mode string in the CSV ("--no-passify --z3-seed 3";
 # plain passify is "--z3-seed 3"). Each job runs caesar with passify_bench.py's
@@ -22,18 +22,24 @@ set -euo pipefail
 
 MODES=(passify --no-passify --no-slice-error '--no-passify --no-slice-error')
 
-cd "$(dirname "$0")"
-CAESAR=${CAESAR:-target-linux/release/caesar}
+HERE=$(cd "$(dirname "$0")" && pwd)
 SEEDS=${SEEDS:-25}
-OUT=${OUT:-runs-$(date +%Y%m%d-%H%M%S)}
-[ $# -gt 0 ] || set -- passify
+[ $# -gt 0 ] || set -- "$HERE/passify"
 
+# CAESAR, OUT and PATH arguments are relative to the caller's directory;
+# defaults are relative to this script
+paths=()
 for p in "$@"; do
     case $p in
         -h | --help) sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit 0 ;;
-        *) [ -e "$p" ] || { echo "no such file or directory: $p" >&2; exit 1; } ;;
+        *) [ -e "$p" ] || { echo "no such file or directory: $p" >&2; exit 1; }
+           paths+=("$(realpath "$p")") ;;
     esac
 done
+set -- "${paths[@]}"
+CAESAR=$(realpath -m "${CAESAR:-$HERE/../target-linux/release/caesar}")
+OUT=$(realpath -m "${OUT:-runs-$(date +%Y%m%d-%H%M%S)}")
+cd "$HERE"
 
 command -v parallel >/dev/null || { echo "GNU parallel not found" >&2; exit 1; }
 [ -x "$CAESAR" ] || { echo "caesar binary not found: $CAESAR" >&2; exit 1; }
